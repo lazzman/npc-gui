@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref } from "vue";
 import {
   ArrowUpRight,
   Check,
@@ -9,47 +9,52 @@ import {
   ShieldAlert,
   ShieldCheck,
   X,
-} from 'lucide-vue-next'
-import type { BinaryInfo } from '@/lib/types'
-import { useAppStore } from '@/stores/app'
-import { formatBytes, formatPercent } from '@/lib/format'
-import ProgressBar from '@/components/ui/ProgressBar.vue'
+} from "lucide-vue-next";
+import type { BinaryInfo } from "@/lib/types";
+import { useAppStore } from "@/stores/app";
+import { formatBytes, formatPercent } from "@/lib/format";
+import ProgressBar from "@/components/ui/ProgressBar.vue";
 
-const props = defineProps<{ mirror: string }>()
-const emit = defineEmits<{ 'update:mirror': [value: string] }>()
+const props = defineProps<{ mirror: string }>();
+const emit = defineEmits<{ "update:mirror": [value: string] }>();
 
-const app = useAppStore()
-const candidates = ref<BinaryInfo[]>([])
+const app = useAppStore();
+const candidates = ref<BinaryInfo[]>([]);
 
-const binary = computed(() => app.binary)
-const progress = computed(() => app.binaryProgress)
-const hasBinary = computed(() => Boolean(binary.value?.path))
+const binary = computed(() => app.binary);
+const progress = computed(() => app.binaryProgress);
+const hasBinary = computed(() => Boolean(binary.value?.path));
 
 async function detect(): Promise<void> {
-  const items = await app.detectNpcBinaries()
-  candidates.value = items
-  app.toast(items.length ? 'success' : 'warn', items.length ? '找到 ' + items.length + ' 个 npc' : '没有找到 npc，请手动选择')
+  const items = await app.detectNpcBinaries();
+  candidates.value = items;
+  app.toast(
+    items.length ? "success" : "warn",
+    items.length
+      ? "找到 " + items.length + " 个 npc"
+      : "没有找到 npc，请手动选择",
+  );
 }
 
 async function choose(): Promise<void> {
-  await app.pickNpcBinary()
+  await app.pickNpcBinary();
 }
 
 async function download(): Promise<void> {
-  await app.downloadNpc()
+  await app.downloadNpc();
 }
 
 async function useCandidate(item: BinaryInfo): Promise<void> {
-  await app.setNpcBinary(item.path)
+  await app.setNpcBinary(item.path);
 }
 
 function sourceLabel(item: BinaryInfo): string {
-  if (item.managed) return 'GUI 下载'
-  return item.source || '本地文件'
+  if (item.managed) return "GUI 下载";
+  return item.source || "本地文件";
 }
 
 function onMirrorInput(event: Event): void {
-  emit('update:mirror', (event.target as HTMLInputElement).value)
+  emit("update:mirror", (event.target as HTMLInputElement).value);
 }
 </script>
 
@@ -62,11 +67,17 @@ function onMirrorInput(event: Event): void {
         </div>
         <div>
           <h2 class="section-title">NPC 核心</h2>
-          <p class="section-desc">从上游 djylb/nps 获取 npc，或使用已有的可执行文件。</p>
+          <p class="section-desc">
+            从上游 djylb/nps 获取 npc，或使用已有的可执行文件。
+          </p>
         </div>
       </div>
       <div class="row">
-        <button class="btn btn-ghost btn-sm" type="button" @click="app.openNpcReleasePage">
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          @click="app.openNpcReleasePage"
+        >
           <ArrowUpRight :size="12" /> 上游 Releases
         </button>
       </div>
@@ -74,21 +85,48 @@ function onMirrorInput(event: Event): void {
 
     <div v-if="binary" class="binary-current">
       <div class="binary-version">
-        <span class="badge badge-ok"><Check :size="11" /> v{{ binary.version }}</span>
-        <span class="mono subtle small">core {{ binary.coreVersion || 'unknown' }}</span>
+        <span class="badge badge-ok"
+          ><Check :size="11" /> v{{ binary.version }}</span
+        >
+        <span class="mono subtle small"
+          >core {{ binary.coreVersion || "unknown" }}</span
+        >
         <span v-if="binary.managed" class="badge badge-info">GUI 管理</span>
-        <span v-else class="badge">{{ binary.source || '本地' }}</span>
+        <span v-else class="badge">{{ binary.source || "本地" }}</span>
       </div>
-      <div class="binary-path mono ellipsis" :title="binary.path">{{ binary.path }}</div>
-      <div v-if="binary.sha256" class="binary-sha mono ellipsis" :title="binary.sha256">sha256 {{ binary.sha256 }}</div>
+      <div class="binary-path mono ellipsis" :title="binary.path">
+        {{ binary.path }}
+      </div>
+      <div
+        v-if="binary.sha256"
+        class="binary-sha mono ellipsis"
+        :title="binary.sha256"
+      >
+        sha256 {{ binary.sha256 }}
+      </div>
       <div class="binary-actions">
-        <button class="btn btn-secondary btn-sm" type="button" :disabled="app.binaryDownloading" @click="detect">
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          :disabled="app.binaryDownloading"
+          @click="detect"
+        >
           <FileSearch :size="13" /> 重新检测
         </button>
-        <button class="btn btn-secondary btn-sm" type="button" :disabled="app.binaryDownloading" @click="choose">
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          :disabled="app.binaryDownloading"
+          @click="choose"
+        >
           <FolderOpen :size="13" /> 选择文件
         </button>
-        <button class="btn btn-primary btn-sm" type="button" :disabled="app.binaryDownloading" @click="download">
+        <button
+          class="btn btn-primary btn-sm"
+          type="button"
+          :disabled="app.binaryDownloading"
+          @click="download"
+        >
           <span v-if="app.binaryDownloading" class="spinner" />
           <Download v-else :size="13" />
           下载最新版
@@ -103,13 +141,28 @@ function onMirrorInput(event: Event): void {
         <p>下载官方最新版，或选择一个已经在使用的 npc 可执行文件。</p>
       </div>
       <div class="row">
-        <button class="btn btn-secondary btn-sm" type="button" :disabled="app.binaryDownloading" @click="detect">
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          :disabled="app.binaryDownloading"
+          @click="detect"
+        >
           <FileSearch :size="13" /> 自动检测
         </button>
-        <button class="btn btn-secondary btn-sm" type="button" :disabled="app.binaryDownloading" @click="choose">
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          :disabled="app.binaryDownloading"
+          @click="choose"
+        >
           <FolderOpen :size="13" /> 选择文件
         </button>
-        <button class="btn btn-primary btn-sm" type="button" :disabled="app.binaryDownloading" @click="download">
+        <button
+          class="btn btn-primary btn-sm"
+          type="button"
+          :disabled="app.binaryDownloading"
+          @click="download"
+        >
           <span v-if="app.binaryDownloading" class="spinner" />
           <Download v-else :size="13" />
           下载最新版
@@ -119,13 +172,20 @@ function onMirrorInput(event: Event): void {
 
     <div v-if="app.binaryDownloading" class="download-block">
       <div class="download-row">
-        <span>{{ progress?.stage || '下载 npc' }}</span>
+        <span>{{ progress?.stage || "下载 npc" }}</span>
         <span class="mono">{{ formatPercent(progress?.percent) }}</span>
       </div>
       <ProgressBar :value="progress?.percent || 0" :height="5" />
       <div class="download-row meta">
-        <span class="mono">{{ formatBytes(progress?.received) }} / {{ formatBytes(progress?.total) }}</span>
-        <button class="btn btn-ghost btn-sm" type="button" @click="app.cancelNpcDownload">
+        <span class="mono"
+          >{{ formatBytes(progress?.received) }} /
+          {{ formatBytes(progress?.total) }}</span
+        >
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          @click="app.cancelNpcDownload"
+        >
           <X :size="12" /> 取消
         </button>
       </div>
@@ -141,12 +201,14 @@ function onMirrorInput(event: Event): void {
         spellcheck="false"
         @input="onMirrorInput"
       />
-      <span class="hint">仅作用于 GitHub 下载链接；留空直连。修改后需保存设置。</span>
+      <span class="hint"
+        >仅作用于 GitHub 下载链接；留空直连。修改后需保存设置。</span
+      >
     </div>
 
     <div v-if="candidates.length" class="candidates">
       <div class="candidates-title">
-        <span class="kicker">detected</span>
+        <span class="label">已检测到的文件</span>
         <span class="subtle small">点击切换</span>
       </div>
       <button
@@ -160,7 +222,10 @@ function onMirrorInput(event: Event): void {
         <span class="candidate-dot" />
         <span class="candidate-main">
           <span class="mono">{{ item.path }}</span>
-          <small>{{ sourceLabel(item) }} · v{{ item.version || '?' }} · core {{ item.coreVersion || '?' }}</small>
+          <small
+            >{{ sourceLabel(item) }} · v{{ item.version || "?" }} · core
+            {{ item.coreVersion || "?" }}</small
+          >
         </span>
         <Check v-if="item.path === binary?.path" :size="14" class="check" />
       </button>
@@ -194,7 +259,7 @@ function onMirrorInput(event: Event): void {
 .npc-mark.ready {
   color: var(--ok);
   background: var(--ok-soft);
-  border-color: rgba(70, 213, 151, 0.24);
+  border-color: var(--ok-border);
 }
 
 .binary-current {
@@ -205,7 +270,7 @@ function onMirrorInput(event: Event): void {
   background: var(--bg-soft);
 }
 
-[data-theme='light'] .binary-current {
+[data-theme="light"] .binary-current {
   background: var(--surface-2);
 }
 
@@ -219,13 +284,13 @@ function onMirrorInput(event: Event): void {
 .binary-path {
   margin-top: 8px;
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .binary-sha {
   margin-top: 3px;
   color: var(--text-4);
-  font-size: 9.5px;
+  font-size: 12px;
 }
 
 .binary-actions {
@@ -242,7 +307,7 @@ function onMirrorInput(event: Event): void {
   gap: 12px;
   margin-top: 15px;
   padding: 13px;
-  border: 1px solid rgba(240, 180, 90, 0.2);
+  border: 1px solid var(--warn-border);
   border-radius: var(--radius-md);
   background: var(--warn-soft);
   color: var(--warn);
@@ -259,7 +324,7 @@ function onMirrorInput(event: Event): void {
 .binary-missing p {
   margin-top: 2px;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .download-block {
@@ -275,7 +340,7 @@ function onMirrorInput(event: Event): void {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-2);
 }
 
@@ -286,7 +351,7 @@ function onMirrorInput(event: Event): void {
 .download-row.meta {
   margin-top: 7px;
   color: var(--text-3);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .mirror-row {
@@ -297,12 +362,12 @@ function onMirrorInput(event: Event): void {
 }
 
 .mirror-row .label {
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .mirror-row .input {
   min-height: 34px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .candidates {
@@ -360,7 +425,7 @@ function onMirrorInput(event: Event): void {
 }
 
 .candidate-main .mono {
-  font-size: 10.5px;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -368,7 +433,7 @@ function onMirrorInput(event: Event): void {
 
 .candidate-main small {
   color: var(--text-3);
-  font-size: 9.5px;
+  font-size: 12px;
 }
 
 .check {

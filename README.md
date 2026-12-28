@@ -14,12 +14,13 @@ NPC GUI is built for developers and operators who keep reverse-tunnel connection
 
 The application provides:
 
-- Connection profiles for TCP/TLS/KCP/QUIC/WS/WSS, proxy, authentication, and reconnect settings.
-- Import of NPS launch commands without executing them.
+- Connection profiles for auto/TCP/TLS/KCP/QUIC/WS/WSS/HTTP/HTTPS, proxy, authentication, and reconnect settings.
+- Reviewable import of legacy npc commands and newer `npc://` launch links without running commands or Docker containers.
 - One isolated npc process per profile.
 - Live state, log filtering, search, follow mode, and export.
 - npc detection, download, SHA-256 verification, and client updates from GitHub Releases.
 - System tray, launch at login, desktop notifications, and close-to-tray behavior.
+- System, light, and dark appearance choices that follow the operating-system theme when selected.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -27,7 +28,7 @@ The application provides:
 |---|---|
 | ![Profiles](docs/screenshots/profiles.png) | ![Logs](docs/screenshots/logs.png) |
 
-More screenshots are in [docs/screenshots](docs/screenshots).
+More screenshots are in [docs/screenshots](docs/screenshots). Their sample-data provenance is documented in [docs/screenshots/README.md](docs/screenshots/README.md).
 
 ## Build and run
 

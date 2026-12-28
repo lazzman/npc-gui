@@ -398,10 +398,7 @@ func (a *App) SaveProfile(p model.Profile) ProfileSaveResult {
 	if a.store == nil {
 		return ProfileSaveResult{Result: model.FailResult("not_ready", "应用尚未初始化")}
 	}
-	p.Name = strings.TrimSpace(p.Name)
-	p.Server = strings.TrimSpace(p.Server)
-	p.VKey = strings.TrimSpace(p.VKey)
-	p.ConnType = strings.ToLower(strings.TrimSpace(p.ConnType))
+	p = normalizeProfile(p)
 	if p.LogLevel == "" {
 		p.LogLevel = a.currentSettings().DefaultLogLevel
 	}
@@ -429,6 +426,16 @@ func (a *App) SaveProfile(p model.Profile) ProfileSaveResult {
 	}
 	a.emit("profiles:changed", nil)
 	return ProfileSaveResult{Profile: saved, PendingRestart: pending, Result: model.OKResult()}
+}
+
+func normalizeProfile(profile model.Profile) model.Profile {
+	profile.Name = strings.TrimSpace(profile.Name)
+	profile.Server = strings.TrimSpace(profile.Server)
+	profile.VKey = strings.TrimSpace(profile.VKey)
+	profile.AdmitKey = strings.TrimSpace(profile.AdmitKey)
+	profile.Subprotocol = strings.TrimSpace(profile.Subprotocol)
+	profile.ConnType = strings.ToLower(strings.TrimSpace(profile.ConnType))
+	return profile
 }
 
 // DeleteProfile removes a stopped profile and its generated files.
@@ -495,17 +502,19 @@ func (a *App) CommitImport(profiles []model.Profile) ProfilesSaveResult {
 	valid := make([]model.Profile, 0, len(profiles))
 	warnings := []string{}
 	for i := range profiles {
-		p := profiles[i]
-		p.Name = strings.TrimSpace(p.Name)
-		p.Server = strings.TrimSpace(p.Server)
-		p.VKey = strings.TrimSpace(p.VKey)
-		p.ConnType = strings.ToLower(strings.TrimSpace(p.ConnType))
+		p := normalizeProfile(profiles[i])
 		if p.LogLevel == "" {
 			p.LogLevel = a.currentSettings().DefaultLogLevel
 		}
 		res := configgen.Validate(p)
 		if !res.OK {
-			return ProfilesSaveResult{Profiles: []model.Profile{}, Result: model.FailResult("validation", fmt.Sprintf("%s 校验失败：%s", p.DisplayName(), res.Message))}
+			fields := make([]string, 0, len(res.FieldErrors))
+			for _, reason := range res.FieldErrors {
+				fields = append(fields, reason)
+			}
+			sort.Strings(fields)
+			res.Message = fmt.Sprintf("第 %d 个选中档案未通过校验：%s", i+1, strings.Join(fields, "；"))
+			return ProfilesSaveResult{Profiles: []model.Profile{}, Result: res}
 		}
 		warnings = append(warnings, res.Warnings...)
 		valid = append(valid, p)
@@ -555,7 +564,7 @@ func (a *App) ImportProfiles() ProfilesSaveResult {
 	warnings := []string{}
 	valid := make([]model.Profile, 0, len(envelope.Profiles))
 	for i := range envelope.Profiles {
-		p := envelope.Profiles[i]
+		p := normalizeProfile(envelope.Profiles[i])
 		if strings.TrimSpace(p.VKey) == "" {
 			p.VKey = "__missing__"
 			warnings = append(warnings, p.DisplayName()+" 缺少密钥，导入后需要补填")
@@ -592,9 +601,7 @@ func (a *App) ExportProfiles(ids []string, includeSecrets bool) StringResult {
 			continue
 		}
 		if !includeSecrets {
-			p.VKey = ""
-			p.BasicPassword = ""
-			p.WebPassword = ""
+			p = configgen.WithoutSecrets(p)
 		}
 		out = append(out, p)
 	}
@@ -626,7 +633,7 @@ func (a *App) ExportProfiles(ids []string, includeSecrets bool) StringResult {
 	}
 	warnings := []string{}
 	if includeSecrets {
-		warnings = append(warnings, "导出文件包含 vkey 与密码，请谨慎保管")
+		warnings = append(warnings, "导出文件包含客户端密钥、准入密钥和密码，请谨慎保管")
 	}
 	return StringResult{Value: path, Result: model.OKResult(warnings...)}
 }
@@ -849,7 +856,7 @@ func (a *App) ExportConfig(id string) StringResult {
 	if err := platform.AtomicWriteFile(path, []byte(content), 0o600); err != nil {
 		return StringResult{Result: model.FailResult("write", "写入配置失败："+err.Error())}
 	}
-	return StringResult{Value: path, Result: model.OKResult("配置文件包含 vkey，请谨慎保管")}
+	return StringResult{Value: path, Result: model.OKResult("配置文件可能包含 vkey、准入密钥和密码，请谨慎保管")}
 }
 
 func safeFileName(name string) string {
@@ -895,8 +902,8 @@ func (a *App) SaveSettings(s model.Settings) SettingsSaveResult {
 	if s.MaxLogLines > 50000 {
 		s.MaxLogLines = 50000
 	}
-	if s.Theme != "dark" && s.Theme != "light" {
-		s.Theme = "dark"
+	if s.Theme != "system" && s.Theme != "light" && s.Theme != "dark" {
+		s.Theme = "system"
 	}
 	if s.DefaultLogLevel == "" {
 		s.DefaultLogLevel = "info"

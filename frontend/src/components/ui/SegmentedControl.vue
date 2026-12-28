@@ -1,11 +1,11 @@
 <script setup lang="ts">
 defineProps<{
-  modelValue: string
-  options: { value: string; label: string }[]
-  ariaLabel?: string
-}>()
+  modelValue: string;
+  options: { value: string; label: string }[];
+  ariaLabel?: string;
+}>();
 
-const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 </script>
 
 <template>
@@ -42,8 +42,9 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
   border-radius: 5px;
   background: transparent;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 550;
+  white-space: nowrap;
   transition:
     color var(--speed) var(--ease),
     background var(--speed) var(--ease);

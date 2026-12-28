@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from "vue";
 import {
   Check,
   Copy,
@@ -12,72 +12,100 @@ import {
   RefreshCw,
   Save,
   ShieldCheck,
-} from 'lucide-vue-next'
-import type { Settings } from '@/lib/types'
-import { useAppStore } from '@/stores/app'
-import UpdateCard from '@/components/update/UpdateCard.vue'
-import NpcCorePanel from '@/components/update/NpcCorePanel.vue'
-import FormField from '@/components/ui/FormField.vue'
-import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
-import ModalDialog from '@/components/ui/ModalDialog.vue'
+} from "lucide-vue-next";
+import type { Settings } from "@/lib/types";
+import { useAppStore } from "@/stores/app";
+import UpdateCard from "@/components/update/UpdateCard.vue";
+import NpcCorePanel from "@/components/update/NpcCorePanel.vue";
+import FormField from "@/components/ui/FormField.vue";
+import ToggleSwitch from "@/components/ui/ToggleSwitch.vue";
+import ModalDialog from "@/components/ui/ModalDialog.vue";
 
-const app = useAppStore()
-const draft = ref<Settings>({ ...app.settings })
-const saving = ref(false)
-const diagnostics = ref('')
-const diagnosticsOpen = ref(false)
-const diagnosticsCopied = ref(false)
+const app = useAppStore();
+const draft = ref<Settings>({ ...app.settings });
+const saving = ref(false);
+const diagnostics = ref("");
+const diagnosticsOpen = ref(false);
+const diagnosticsCopied = ref(false);
+const settingsSections = [
+  { id: "settings-maintenance", label: "客户端维护" },
+  { id: "settings-preferences", label: "外观与偏好" },
+  { id: "settings-system", label: "系统集成" },
+  { id: "settings-data", label: "数据与诊断" },
+];
 
-const dirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(app.settings))
+const dirty = computed(
+  () => JSON.stringify(draft.value) !== JSON.stringify(app.settings),
+);
 
 watch(
   () => app.settings,
   (settings) => {
-    if (!dirty.value) draft.value = { ...settings }
+    if (!dirty.value) draft.value = { ...settings };
   },
   { deep: true },
-)
+);
+
+watch(
+  () => app.settings.theme,
+  (theme) => {
+    draft.value.theme = theme;
+  },
+);
+
+onUnmounted(() => {
+  if (draft.value.theme !== app.settings.theme)
+    app.previewTheme(app.settings.theme);
+});
 
 function resetDraft(): void {
-  draft.value = { ...app.settings }
+  draft.value = { ...app.settings };
+  app.previewTheme(draft.value.theme);
 }
 
 async function save(): Promise<void> {
-  if (saving.value) return
-  saving.value = true
+  if (saving.value) return;
+  saving.value = true;
   try {
-    const result = await app.saveSettings(draft.value)
+    const result = await app.saveSettings(draft.value);
     if (result.ok) {
-      app.toast('success', '设置已保存')
-      draft.value = { ...app.settings }
+      app.toast("success", "设置已保存");
+      draft.value = { ...app.settings };
+      app.previewTheme(draft.value.theme);
     } else {
-      app.toast('error', '保存设置失败', result.message)
+      app.toast("error", "保存设置失败", result.message);
     }
   } finally {
-    saving.value = false
+    saving.value = false;
   }
 }
 
 async function loadDiagnostics(): Promise<void> {
-  diagnostics.value = await app.getDiagnostics()
-  diagnosticsOpen.value = true
-  diagnosticsCopied.value = false
+  diagnostics.value = await app.getDiagnostics();
+  diagnosticsOpen.value = true;
+  diagnosticsCopied.value = false;
 }
 
 async function copyDiagnostics(): Promise<void> {
-  if (!diagnostics.value) diagnostics.value = await app.getDiagnostics()
+  if (!diagnostics.value) diagnostics.value = await app.getDiagnostics();
   try {
-    await navigator.clipboard.writeText(diagnostics.value)
-    diagnosticsCopied.value = true
-    app.toast('success', '诊断信息已复制')
+    await navigator.clipboard.writeText(diagnostics.value);
+    diagnosticsCopied.value = true;
+    app.toast("success", "诊断信息已复制");
   } catch {
-    diagnosticsOpen.value = true
-    app.toast('warn', '无法访问剪贴板', '可以在弹窗中手动复制')
+    diagnosticsOpen.value = true;
+    app.toast("warn", "无法访问剪贴板", "可以在弹窗中手动复制");
   }
 }
 
 function openExternal(url?: string): void {
-  if (url) void app.openExternal(url)
+  if (url) void app.openExternal(url);
+}
+
+function showSettingsSection(id: string): void {
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 </script>
 
@@ -85,31 +113,57 @@ function openExternal(url?: string): void {
   <div class="page settings-page">
     <header class="page-header">
       <div>
-        <div class="kicker">settings</div>
         <h1 class="page-title">设置</h1>
         <p class="page-subtitle">客户端更新、NPC 核心版本、日志与本机数据。</p>
       </div>
       <div class="page-actions">
         <span v-if="dirty" class="dirty-pill">有未保存的修改</span>
-        <button class="btn btn-ghost" type="button" :disabled="!dirty || saving" @click="resetDraft">
+        <button
+          class="btn btn-ghost"
+          type="button"
+          :disabled="!dirty || saving || app.settingsSaving"
+          @click="resetDraft"
+        >
           <RefreshCw :size="14" /> 重置
         </button>
-        <button class="btn btn-primary" type="button" :disabled="saving" @click="save">
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="saving || app.settingsSaving"
+          @click="save"
+        >
           <span v-if="saving" class="spinner" />
           <Save v-else :size="14" />
-          保存设置
+          {{ saving ? "正在保存…" : "保存设置" }}
         </button>
       </div>
     </header>
 
-    <div class="settings-stack">
-      <UpdateCard />
-      <NpcCorePanel
-        :mirror="draft.downloadMirror || ''"
-        @update:mirror="draft.downloadMirror = $event"
-      />
+    <nav class="settings-nav" aria-label="设置分区">
+      <button
+        v-for="section in settingsSections"
+        :key="section.id"
+        class="btn btn-ghost btn-sm"
+        type="button"
+        @click="showSettingsSection(section.id)"
+      >
+        {{ section.label }}
+      </button>
+    </nav>
 
-      <section class="panel preferences">
+    <fieldset
+      class="settings-stack settings-controls"
+      :disabled="saving || app.settingsSaving"
+    >
+      <section id="settings-maintenance" class="settings-maintenance">
+        <UpdateCard />
+        <NpcCorePanel
+          :mirror="draft.downloadMirror || ''"
+          @update:mirror="draft.downloadMirror = $event"
+        />
+      </section>
+
+      <section id="settings-preferences" class="panel preferences">
         <div class="panel-head">
           <div class="row">
             <div class="pref-mark"><ShieldCheck :size="20" /></div>
@@ -121,76 +175,157 @@ function openExternal(url?: string): void {
         </div>
 
         <div class="pref-grid">
-          <FormField label="界面主题" html-for="set-theme" hint="浅色主题仍在完善中。">
-            <select id="set-theme" v-model="draft.theme" class="select">
-              <option value="dark">深色（推荐）</option>
-              <option value="light">浅色</option>
+          <FormField
+            label="界面主题"
+            html-for="set-theme"
+            hint="跟随系统外观，或固定使用明色 / 暗色。"
+          >
+            <select
+              id="set-theme"
+              v-model="draft.theme"
+              class="select"
+              @change="app.previewTheme(draft.theme)"
+            >
+              <option value="system">跟随系统</option>
+              <option value="light">明色</option>
+              <option value="dark">暗色</option>
             </select>
           </FormField>
-          <FormField label="默认日志等级" html-for="set-loglevel" hint="新建档案时使用，可单独覆盖。">
-            <select id="set-loglevel" v-model="draft.defaultLogLevel" class="select">
+          <FormField
+            label="默认日志等级"
+            html-for="set-loglevel"
+            hint="新建档案时使用，可单独覆盖。"
+          >
+            <select
+              id="set-loglevel"
+              v-model="draft.defaultLogLevel"
+              class="select"
+            >
               <option value="debug">debug</option>
               <option value="info">info</option>
               <option value="warn">warn</option>
               <option value="error">error</option>
             </select>
           </FormField>
-          <FormField label="内存日志上限" html-for="set-maxlog" hint="每个连接保留的最大行数，500-50000。">
-            <input id="set-maxlog" v-model.number="draft.maxLogLines" class="input mono" type="number" min="500" max="50000" step="500" />
+          <FormField
+            label="内存日志上限"
+            html-for="set-maxlog"
+            hint="每个连接保留的最大行数，500-50000。"
+          >
+            <input
+              id="set-maxlog"
+              v-model.number="draft.maxLogLines"
+              class="input mono"
+              type="number"
+              min="500"
+              max="50000"
+              step="500"
+            />
           </FormField>
-          <FormField label="下载加速前缀" optional html-for="set-mirror" hint="用于 GitHub 资产下载，留空直连。">
-            <input id="set-mirror" v-model="draft.downloadMirror" class="input mono" placeholder="https://ghfast.top/" spellcheck="false" />
+          <FormField
+            label="下载加速前缀"
+            optional
+            html-for="set-mirror"
+            hint="用于 GitHub 资产下载，留空直连。"
+          >
+            <input
+              id="set-mirror"
+              v-model="draft.downloadMirror"
+              class="input mono"
+              placeholder="https://ghfast.top/"
+              spellcheck="false"
+            />
           </FormField>
         </div>
 
         <div class="switch-list">
           <div class="switch-row">
-            <span><strong>启动时检查客户端更新</strong><small>最多每 24 小时访问一次 GitHub Releases。</small></span>
-            <ToggleSwitch v-model="draft.autoCheckUpdates" label="自动检查更新" />
+            <span
+              ><strong>启动时检查客户端更新</strong
+              ><small>最多每 24 小时访问一次 GitHub Releases。</small></span
+            >
+            <ToggleSwitch
+              v-model="draft.autoCheckUpdates"
+              label="自动检查更新"
+            />
           </div>
           <div class="switch-row">
-            <span><strong>日志落盘</strong><small>将采集到的 npc 日志写入 0600 权限的本地文件，按大小轮转。</small></span>
+            <span
+              ><strong>日志落盘</strong
+              ><small
+                >将采集到的 npc 日志写入 0600
+                权限的本地文件，按大小轮转。</small
+              ></span
+            >
             <ToggleSwitch v-model="draft.logToDisk" label="日志落盘" />
           </div>
           <div class="switch-row">
-            <span><strong>关闭时确认</strong><small>未启用托盘时，有连接运行中则关闭窗口需要二次确认。</small></span>
+            <span
+              ><strong>关闭时确认</strong
+              ><small
+                >未启用托盘时，有连接运行中则关闭窗口需要二次确认。</small
+              ></span
+            >
             <ToggleSwitch v-model="draft.confirmOnQuit" label="关闭时确认" />
           </div>
         </div>
       </section>
 
-      <section class="panel preferences">
+      <section id="settings-system" class="panel preferences">
         <div class="panel-head">
           <div class="row">
             <div class="pref-mark neutral"><Power :size="20" /></div>
             <div>
               <h2 class="section-title">系统集成</h2>
-              <p class="section-desc">开机启动、系统托盘和桌面通知；托盘开关在下次启动时生效。</p>
+              <p class="section-desc">
+                开机启动、系统托盘和桌面通知；托盘开关在下次启动时生效。
+              </p>
             </div>
           </div>
         </div>
 
         <div class="switch-list">
           <div class="switch-row">
-            <span><strong>开机自启</strong><small>登录系统后在后台启动客户端，可通过托盘唤回窗口。</small></span>
+            <span
+              ><strong>开机自启</strong
+              ><small
+                >登录系统后在后台启动客户端，可通过托盘唤回窗口。</small
+              ></span
+            >
             <ToggleSwitch v-model="draft.launchAtLogin" label="开机自启" />
           </div>
           <div class="switch-row">
-            <span><strong>启用系统托盘</strong><small>在菜单栏或通知区显示 NPC 图标，快速查看状态和启停连接。</small></span>
+            <span
+              ><strong>启用系统托盘</strong
+              ><small
+                >在菜单栏或通知区显示 NPC 图标，快速查看状态和启停连接。</small
+              ></span
+            >
             <ToggleSwitch v-model="draft.trayEnabled" label="启用系统托盘" />
           </div>
           <div class="switch-row">
-            <span><strong>关闭时收起到托盘</strong><small>托盘可用时，关闭窗口会隐藏到托盘；退出请使用托盘菜单。</small></span>
-            <ToggleSwitch v-model="draft.minimizeToTray" label="关闭时收起到托盘" />
+            <span
+              ><strong>关闭时收起到托盘</strong
+              ><small
+                >托盘可用时，关闭窗口会隐藏到托盘；退出请使用托盘菜单。</small
+              ></span
+            >
+            <ToggleSwitch
+              v-model="draft.minimizeToTray"
+              label="关闭时收起到托盘"
+            />
           </div>
           <div class="switch-row">
-            <span><strong>系统通知</strong><small>连接异常、恢复或发现新版本时发送系统通知。</small></span>
+            <span
+              ><strong>系统通知</strong
+              ><small>连接异常、恢复或发现新版本时发送系统通知。</small></span
+            >
             <ToggleSwitch v-model="draft.notifications" label="系统通知" />
           </div>
         </div>
       </section>
 
-      <section class="panel data-panel">
+      <section id="settings-data" class="panel data-panel">
         <div class="panel-head">
           <div class="row">
             <div class="pref-mark neutral"><Database :size="20" /></div>
@@ -202,26 +337,46 @@ function openExternal(url?: string): void {
         </div>
 
         <div class="data-path">
-          <span class="kicker">data directory</span>
+          <span class="label">数据目录</span>
           <button class="path-link mono" type="button" @click="app.openDataDir">
-            {{ app.appInfo?.dataDir || '...' }}
+            {{ app.appInfo?.dataDir || "..." }}
           </button>
         </div>
 
         <div class="data-actions">
-          <button class="btn btn-secondary btn-sm" type="button" @click="app.openDataDir">
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            @click="app.openDataDir"
+          >
             <Database :size="13" /> 打开数据目录
           </button>
-          <button class="btn btn-secondary btn-sm" type="button" @click="app.openUpdateLog">
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            @click="app.openUpdateLog"
+          >
             <FileText :size="13" /> 更新日志
           </button>
-          <button class="btn btn-secondary btn-sm" type="button" @click="loadDiagnostics">
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            @click="loadDiagnostics"
+          >
             <Info :size="13" /> 查看诊断信息
           </button>
-          <button class="btn btn-ghost btn-sm" type="button" @click="copyDiagnostics">
+          <button
+            class="btn btn-ghost btn-sm"
+            type="button"
+            @click="copyDiagnostics"
+          >
             <Copy :size="13" /> 复制诊断
           </button>
-          <button class="btn btn-danger btn-sm" type="button" @click="app.confirmQuit">
+          <button
+            class="btn btn-danger btn-sm"
+            type="button"
+            @click="app.confirmQuit"
+          >
             <LogOut :size="13" /> 退出应用
           </button>
         </div>
@@ -233,34 +388,48 @@ function openExternal(url?: string): void {
           </div>
           <div class="about-item">
             <span class="label">构建提交</span>
-            <span class="mono">{{ app.appInfo?.commit || 'local' }}</span>
+            <span class="mono">{{ app.appInfo?.commit || "local" }}</span>
           </div>
           <div class="about-item">
             <span class="label">构建时间</span>
-            <span class="mono">{{ app.appInfo?.buildDate || 'unknown' }}</span>
+            <span class="mono">{{ app.appInfo?.buildDate || "unknown" }}</span>
           </div>
           <div class="about-item">
             <span class="label">运行平台</span>
-            <span class="mono">{{ app.appInfo?.os }}/{{ app.appInfo?.arch }}</span>
+            <span class="mono"
+              >{{ app.appInfo?.os }}/{{ app.appInfo?.arch }}</span
+            >
           </div>
           <div class="about-item">
             <span class="label">更新仓库</span>
-            <button class="mono link-btn" type="button" @click="app.openReleasePage">
-              {{ app.appInfo?.repo || '开发构建，未关联' }}
+            <button
+              class="mono link-btn"
+              type="button"
+              @click="app.openReleasePage"
+            >
+              {{ app.appInfo?.repo || "开发构建，未关联" }}
             </button>
           </div>
           <div class="about-item">
             <span class="label">NPC 核心</span>
-            <span class="mono">{{ app.binary?.version || '未配置' }}</span>
+            <span class="mono">{{ app.binary?.version || "未配置" }}</span>
           </div>
         </div>
 
         <p class="license-note">
-          NPC 客户端是 npc 的独立桌面前端，不随包分发 GPLv3 的 npc 二进制。npc 核心来自
-          <button class="link-btn" type="button" @click="app.openNpcReleasePage">djylb/nps</button> 的官方发布。
+          NPC 客户端是 npc 的独立桌面前端，不随包分发 GPLv3 的 npc 二进制。npc
+          核心来自
+          <button
+            class="link-btn"
+            type="button"
+            @click="app.openNpcReleasePage"
+          >
+            djylb/nps
+          </button>
+          的官方发布。
         </p>
       </section>
-    </div>
+    </fieldset>
 
     <ModalDialog
       :open="diagnosticsOpen"
@@ -271,11 +440,21 @@ function openExternal(url?: string): void {
     >
       <pre class="diagnostics">{{ diagnostics }}</pre>
       <template #footer>
-        <button class="btn btn-ghost" type="button" @click="diagnosticsOpen = false">关闭</button>
-        <button class="btn btn-secondary" type="button" @click="copyDiagnostics">
+        <button
+          class="btn btn-ghost"
+          type="button"
+          @click="diagnosticsOpen = false"
+        >
+          关闭
+        </button>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          @click="copyDiagnostics"
+        >
           <Check v-if="diagnosticsCopied" :size="14" />
           <Copy v-else :size="14" />
-          {{ diagnosticsCopied ? '已复制' : '复制' }}
+          {{ diagnosticsCopied ? "已复制" : "复制" }}
         </button>
       </template>
     </ModalDialog>
@@ -292,11 +471,11 @@ function openExternal(url?: string): void {
   align-items: center;
   height: 26px;
   padding: 0 9px;
-  border: 1px solid rgba(240, 180, 90, 0.22);
+  border: 1px solid var(--warn-border);
   border-radius: 999px;
   background: var(--warn-soft);
   color: var(--warn);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -304,6 +483,35 @@ function openExternal(url?: string): void {
   display: flex;
   flex-direction: column;
   gap: 15px;
+}
+
+.settings-controls {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings-nav {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  margin-bottom: 14px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-soft);
+}
+.settings-maintenance {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  scroll-margin-top: 64px;
+}
+.settings-nav + .settings-stack > * {
+  scroll-margin-top: 64px;
 }
 
 .panel-head {
@@ -360,7 +568,7 @@ function openExternal(url?: string): void {
   background: var(--bg-soft);
 }
 
-[data-theme='light'] .switch-row {
+[data-theme="light"] .switch-row {
   background: var(--surface-2);
 }
 
@@ -371,13 +579,13 @@ function openExternal(url?: string): void {
 }
 
 .switch-row strong {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .switch-row small {
   color: var(--text-3);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -396,7 +604,7 @@ function openExternal(url?: string): void {
   border: 0;
   background: transparent;
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: 12px;
   text-align: left;
   word-break: break-all;
 }
@@ -433,13 +641,13 @@ function openExternal(url?: string): void {
 
 .about-item .label {
   color: var(--text-3);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
 }
 
 .about-item .mono {
   color: var(--text-2);
-  font-size: 10.5px;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -450,7 +658,7 @@ function openExternal(url?: string): void {
   border: 0;
   background: transparent;
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: 12px;
   text-align: left;
 }
 
@@ -461,7 +669,7 @@ function openExternal(url?: string): void {
 .license-note {
   margin-top: 14px;
   color: var(--text-4);
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -475,7 +683,7 @@ function openExternal(url?: string): void {
   background: var(--bg-soft);
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;

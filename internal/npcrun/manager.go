@@ -8,9 +8,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,6 +55,7 @@ type instance struct {
 	configHash string
 	configPath string
 	logFile    *rotatingLog
+	redactor   *strings.Replacer
 	started    bool
 }
 
@@ -107,6 +111,7 @@ func (m *Manager) Start(ctx context.Context, p model.Profile, configPath, config
 	inst := &instance{
 		m:          m,
 		profile:    p,
+		redactor:   connectionRedactor(p),
 		state:      NewStateMachine(),
 		ring:       NewRing(m.maxLog),
 		logCh:      make(chan model.LogEntry, 2048),
@@ -240,6 +245,8 @@ func (inst *instance) readLines(reader io.Reader, stream string) {
 
 func (inst *instance) handleLine(line, stream string) {
 	entry := ParseLine(inst.profile.ID, line, stream, time.Now())
+	sourceText := entry.Text
+	entry.Text = inst.redactor.Replace(sourceText)
 	entry = inst.ring.Add(entry)
 	select {
 	case inst.logCh <- entry:
@@ -247,11 +254,39 @@ func (inst *instance) handleLine(line, stream string) {
 	}
 
 	inst.mu.Lock()
-	changed, _ := inst.state.ObserveLine(entry.Level, entry.Text, entry.Time)
+	changed, _ := inst.state.ObserveLineRedacted(entry.Level, sourceText, entry.Text, entry.Time)
 	inst.mu.Unlock()
 	if changed {
 		inst.m.emitState(inst)
 	}
+}
+
+var escapedByte = regexp.MustCompile("%[A-F0-9]{2}")
+
+func connectionRedactor(profile model.Profile) *strings.Replacer {
+	patterns := map[string]bool{}
+	for _, secret := range []string{profile.VKey, profile.AdmitKey} {
+		secret = strings.TrimSpace(secret)
+		if secret == "" {
+			continue
+		}
+		patterns[secret] = true
+		patterns[strings.Join(strings.Fields(secret), " ")] = true
+		for _, value := range []string{url.QueryEscape(secret), url.PathEscape(secret)} {
+			patterns[value] = true
+			patterns[escapedByte.ReplaceAllStringFunc(value, strings.ToLower)] = true
+		}
+	}
+	values := make([]string, 0, len(patterns))
+	for value := range patterns {
+		values = append(values, value)
+	}
+	sort.Slice(values, func(i, j int) bool { return len(values[i]) > len(values[j]) })
+	replacements := make([]string, 0, len(values)*2)
+	for _, value := range values {
+		replacements = append(replacements, value, "********")
+	}
+	return strings.NewReplacer(replacements...)
 }
 
 func (inst *instance) broker() {

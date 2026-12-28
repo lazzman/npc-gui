@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import BrandMark from './BrandMark.vue'
+import BrandMark from "./BrandMark.vue";
 </script>
 
 <template>
   <div class="boot-screen">
-    <div class="boot-glow" />
     <div class="boot-inner">
-      <BrandMark :size="58" with-glow />
+      <BrandMark :size="58" />
       <h1>NPC 客户端</h1>
       <p>正在载入本机连接状态</p>
       <div class="boot-track"><span /></div>
     </div>
-    <div class="boot-meta mono">nps enhanced · npc supervisor</div>
+    <div class="boot-meta mono">正在载入本机状态</div>
   </div>
 </template>
 
@@ -22,26 +21,14 @@ import BrandMark from './BrandMark.vue'
   display: grid;
   place-items: center;
   overflow: hidden;
+  background: var(--rail);
 }
 
 .boot-screen::before {
-  content: '';
+  content: "";
   position: absolute;
   inset: 0;
-  background-image:
-    linear-gradient(rgba(120, 160, 190, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(120, 160, 190, 0.045) 1px, transparent 1px);
-  background-size: 42px 42px;
-  mask-image: radial-gradient(ellipse at center, black, transparent 72%);
-}
-
-.boot-glow {
-  position: absolute;
-  width: 560px;
-  height: 560px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(86, 224, 192, 0.12), transparent 66%);
-  filter: blur(10px);
+  display: none;
 }
 
 .boot-inner {
@@ -78,7 +65,7 @@ import BrandMark from './BrandMark.vue'
   width: 44%;
   height: 100%;
   border-radius: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background: var(--accent);
   animation: boot-slide 1.2s var(--ease) infinite;
 }
 
@@ -86,7 +73,7 @@ import BrandMark from './BrandMark.vue'
   position: absolute;
   bottom: 26px;
   color: var(--text-4);
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.08em;
 }
 

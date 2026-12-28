@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref } from "vue";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -11,82 +11,84 @@ import {
   ShieldAlert,
   Sparkles,
   X,
-} from 'lucide-vue-next'
-import { useAppStore } from '@/stores/app'
-import { useRuntimesStore } from '@/stores/runtimes'
-import { formatBytes, formatDateTime, formatPercent } from '@/lib/format'
-import ProgressBar from '@/components/ui/ProgressBar.vue'
-import ModalDialog from '@/components/ui/ModalDialog.vue'
+} from "lucide-vue-next";
+import { useAppStore } from "@/stores/app";
+import { useRuntimesStore } from "@/stores/runtimes";
+import { formatBytes, formatDateTime, formatPercent } from "@/lib/format";
+import ProgressBar from "@/components/ui/ProgressBar.vue";
+import ModalDialog from "@/components/ui/ModalDialog.vue";
 
-const app = useAppStore()
-const runtimes = useRuntimesStore()
-const notesOpen = ref(false)
-const applyOpen = ref(false)
+const app = useAppStore();
+const runtimes = useRuntimesStore();
+const notesOpen = ref(false);
+const applyOpen = ref(false);
 
-const state = computed(() => app.update.state)
-const progress = computed(() => app.update.progress || app.updateProgress)
-const latest = computed(() => app.update.latest)
-const available = computed(() => state.value === 'available')
-const ready = computed(() => state.value === 'ready')
-const downloading = computed(() => state.value === 'downloading')
-const checking = computed(() => state.value === 'checking')
-const disabled = computed(() => state.value === 'disabled')
-const failed = computed(() => state.value === 'error')
+const state = computed(() => app.update.state);
+const progress = computed(() => app.update.progress || app.updateProgress);
+const latest = computed(() => app.update.latest);
+const available = computed(() => state.value === "available");
+const ready = computed(() => state.value === "ready");
+const downloading = computed(() => state.value === "downloading");
+const checking = computed(() => state.value === "checking");
+const disabled = computed(() => state.value === "disabled");
+const failed = computed(() => state.value === "error");
 
 const statusText = computed(() => {
   switch (state.value) {
-    case 'checking':
-      return '正在检查 GitHub Releases…'
-    case 'available':
-      return available.value ? '发现新版本 ' + latest.value?.version : '有新版本可用'
-    case 'downloading':
-      return '正在下载更新'
-    case 'ready':
-      return '更新已下载，等待重启安装'
-    case 'applying':
-      return '正在应用更新'
-    case 'error':
-      return app.update.error || '更新检查失败'
-    case 'disabled':
-      return '开发构建不检查更新'
+    case "checking":
+      return "正在检查 GitHub Releases…";
+    case "available":
+      return available.value
+        ? "发现新版本 " + latest.value?.version
+        : "有新版本可用";
+    case "downloading":
+      return "正在下载更新";
+    case "ready":
+      return "更新已下载，等待重启安装";
+    case "applying":
+      return "正在应用更新";
+    case "error":
+      return app.update.error || "更新检查失败";
+    case "disabled":
+      return "开发构建不检查更新";
     default:
-      return '当前已是最新版本'
+      return "当前已是最新版本";
   }
-})
+});
 
 const tone = computed(() => {
-  if (failed.value) return 'error'
-  if (available.value || ready.value) return 'warn'
-  if (state.value === 'idle') return 'ok'
-  return 'info'
-})
+  if (failed.value) return "error";
+  if (available.value || ready.value) return "warn";
+  if (state.value === "idle") return "ok";
+  return "info";
+});
 
-const notes = computed(() => latest.value?.notes || '该版本没有提供更新说明。')
-const showNotes = computed(() => notes.value.length > 220)
+const notes = computed(() => latest.value?.notes || "该版本没有提供更新说明。");
+const showNotes = computed(() => notes.value.length > 220);
 
 function openNotes(): void {
-  notesOpen.value = true
+  notesOpen.value = true;
 }
 
 function requestApply(): void {
   if (runtimes.runningCount > 0) {
-    applyOpen.value = true
-    return
+    applyOpen.value = true;
+    return;
   }
-  void apply()
+  void apply();
 }
 
 async function apply(): Promise<void> {
-  applyOpen.value = false
-  await app.applyUpdate(true)
+  applyOpen.value = false;
+  await app.applyUpdate(true);
 }
 
 async function check(): Promise<void> {
-  await app.checkUpdate(true)
+  await app.checkUpdate(true);
 }
 
 async function download(): Promise<void> {
-  await app.downloadUpdate()
+  await app.downloadUpdate();
 }
 </script>
 
@@ -94,7 +96,11 @@ async function download(): Promise<void> {
   <section class="panel update-card">
     <div class="update-head">
       <div class="update-mark" :class="'tone-' + tone">
-        <RotateCw v-if="state === 'applying' || checking" :size="19" class="spin-slow" />
+        <RotateCw
+          v-if="state === 'applying' || checking"
+          :size="19"
+          class="spin-slow"
+        />
         <Download v-else-if="available || downloading" :size="19" />
         <CheckCircle2 v-else-if="state === 'idle'" :size="19" />
         <ShieldAlert v-else-if="failed || disabled" :size="19" />
@@ -109,12 +115,22 @@ async function download(): Promise<void> {
         <p class="section-desc">{{ statusText }}</p>
       </div>
       <div class="update-actions">
-        <button class="btn btn-ghost btn-sm" type="button" :disabled="disabled || downloading || checking" @click="check">
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          :disabled="disabled || downloading || checking"
+          @click="check"
+        >
           <span v-if="checking" class="spinner" />
           <RefreshCw v-else :size="13" />
           检查更新
         </button>
-        <button v-if="disabled" class="btn btn-ghost btn-sm" type="button" @click="app.openReleasePage">
+        <button
+          v-if="disabled"
+          class="btn btn-ghost btn-sm"
+          type="button"
+          @click="app.openReleasePage"
+        >
           GitHub <ArrowUpRight :size="12" />
         </button>
       </div>
@@ -124,7 +140,10 @@ async function download(): Promise<void> {
       <FileText :size="15" />
       <div>
         <strong>当前是开发构建</strong>
-        <p>发布构建会从 GitHub Releases 检查新版本。开发构建默认不联网检查，也不会误触发更新。</p>
+        <p>
+          发布构建会从 GitHub Releases
+          检查新版本。开发构建默认不联网检查，也不会误触发更新。
+        </p>
       </div>
     </div>
 
@@ -133,9 +152,11 @@ async function download(): Promise<void> {
         <div>
           <div class="available-version">
             <strong>v{{ latest.version }}</strong>
-            <span v-if="latest.publishedAt" class="subtle small">{{ formatDateTime(latest.publishedAt) }} 发布</span>
+            <span v-if="latest.publishedAt" class="subtle small"
+              >{{ formatDateTime(latest.publishedAt) }} 发布</span
+            >
           </div>
-          <p class="available-name">{{ latest.name || 'NPC 客户端新版本' }}</p>
+          <p class="available-name">{{ latest.name || "NPC 客户端新版本" }}</p>
         </div>
         <div class="available-meta">
           <span>{{ formatBytes(latest.assetSize) }}</span>
@@ -147,7 +168,12 @@ async function download(): Promise<void> {
         <p>{{ notes }}</p>
       </div>
       <div class="available-actions">
-        <button v-if="showNotes" class="btn btn-ghost btn-sm" type="button" @click="openNotes">
+        <button
+          v-if="showNotes"
+          class="btn btn-ghost btn-sm"
+          type="button"
+          @click="openNotes"
+        >
           <FileText :size="13" /> 完整更新说明
         </button>
         <button
@@ -166,13 +192,20 @@ async function download(): Promise<void> {
 
     <div v-else-if="downloading" class="download-state">
       <div class="download-row">
-        <span>{{ progress?.stage || '下载更新' }}</span>
+        <span>{{ progress?.stage || "下载更新" }}</span>
         <span class="mono">{{ formatPercent(progress?.percent) }}</span>
       </div>
       <ProgressBar :value="progress?.percent || 0" :height="6" />
       <div class="download-meta">
-        <span class="mono">{{ formatBytes(progress?.received) }} / {{ formatBytes(progress?.total) }}</span>
-        <button class="btn btn-ghost btn-sm" type="button" @click="app.cancelUpdate">
+        <span class="mono"
+          >{{ formatBytes(progress?.received) }} /
+          {{ formatBytes(progress?.total) }}</span
+        >
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          @click="app.cancelUpdate"
+        >
           <X :size="12" /> 取消
         </button>
       </div>
@@ -183,16 +216,31 @@ async function download(): Promise<void> {
         <CheckCircle2 :size="19" />
       </div>
       <div class="ready-copy">
-        <strong>v{{ app.update.stagedVersion || latest?.version }} 已准备就绪</strong>
+        <strong
+          >v{{ app.update.stagedVersion || latest?.version }} 已准备就绪</strong
+        >
         <p>
           重启应用后完成安装。
-          <span v-if="runtimes.runningCount > 0">当前有 {{ runtimes.runningCount }} 个连接运行中，更新前会先停止它们。</span>
+          <span v-if="runtimes.runningCount > 0"
+            >当前有
+            {{ runtimes.runningCount }} 个连接运行中，更新前会先停止它们。</span
+          >
           <span v-else>配置与连接档案会保留。</span>
         </p>
       </div>
       <div class="row">
-        <button class="btn btn-ghost btn-sm" type="button" @click="app.discardUpdate">放弃</button>
-        <button class="btn btn-primary btn-sm" type="button" @click="requestApply">
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          @click="app.discardUpdate"
+        >
+          放弃
+        </button>
+        <button
+          class="btn btn-primary btn-sm"
+          type="button"
+          @click="requestApply"
+        >
           <RotateCw :size="13" /> 重启并更新
         </button>
       </div>
@@ -201,11 +249,25 @@ async function download(): Promise<void> {
     <div v-else-if="failed" class="update-error">
       <ShieldAlert :size="16" />
       <div>
-        <p>{{ app.update.error || '更新失败' }}</p>
+        <p>{{ app.update.error || "更新失败" }}</p>
         <div class="row">
-          <button class="btn btn-ghost btn-sm" type="button" @click="check">重试</button>
-          <button class="btn btn-ghost btn-sm" type="button" @click="app.openUpdateLog">更新日志</button>
-          <button class="btn btn-ghost btn-sm" type="button" @click="app.openReleasePage">手动下载</button>
+          <button class="btn btn-ghost btn-sm" type="button" @click="check">
+            重试
+          </button>
+          <button
+            class="btn btn-ghost btn-sm"
+            type="button"
+            @click="app.openUpdateLog"
+          >
+            更新日志
+          </button>
+          <button
+            class="btn btn-ghost btn-sm"
+            type="button"
+            @click="app.openReleasePage"
+          >
+            手动下载
+          </button>
         </div>
       </div>
     </div>
@@ -213,13 +275,27 @@ async function download(): Promise<void> {
     <div v-else-if="state === 'idle'" class="idle-state">
       <CheckCircle2 :size="15" />
       <span>已是最新版本。自动检查最多每 24 小时访问一次 GitHub。</span>
-      <span v-if="app.update.checkedAt" class="mono subtle">上次检查 {{ formatDateTime(app.update.checkedAt) }}</span>
+      <span v-if="app.update.checkedAt" class="mono subtle"
+        >上次检查 {{ formatDateTime(app.update.checkedAt) }}</span
+      >
     </div>
 
-    <ModalDialog :open="notesOpen" title="更新说明" :subtitle="latest?.name || ''" width="620px" @close="notesOpen = false">
+    <ModalDialog
+      :open="notesOpen"
+      title="更新说明"
+      :subtitle="latest?.name || ''"
+      width="620px"
+      @close="notesOpen = false"
+    >
       <pre class="notes-full">{{ notes }}</pre>
       <template #footer>
-        <button class="btn btn-secondary" type="button" @click="notesOpen = false">关闭</button>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          @click="notesOpen = false"
+        >
+          关闭
+        </button>
       </template>
     </ModalDialog>
 
@@ -234,7 +310,9 @@ async function download(): Promise<void> {
         更新过程会替换应用文件并自动重启。如果替换失败，旧版本会被恢复。连接档案、密钥和日志都会保留。
       </p>
       <template #footer>
-        <button class="btn btn-ghost" type="button" @click="applyOpen = false">稍后</button>
+        <button class="btn btn-ghost" type="button" @click="applyOpen = false">
+          稍后
+        </button>
         <button class="btn btn-primary" type="button" @click="apply">
           <RotateCw :size="14" /> 停止连接并更新
         </button>
@@ -269,19 +347,19 @@ async function download(): Promise<void> {
 .update-mark.tone-warn {
   color: var(--warn);
   background: var(--warn-soft);
-  border-color: rgba(240, 180, 90, 0.24);
+  border-color: var(--warn-border);
 }
 
 .update-mark.tone-error {
   color: var(--error);
   background: var(--error-soft);
-  border-color: rgba(255, 125, 136, 0.24);
+  border-color: var(--error-border);
 }
 
 .update-mark.tone-ok {
   color: var(--ok);
   background: var(--ok-soft);
-  border-color: rgba(70, 213, 151, 0.24);
+  border-color: var(--ok-border);
 }
 
 .update-copy {
@@ -316,7 +394,7 @@ async function download(): Promise<void> {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-soft);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -337,7 +415,7 @@ async function download(): Promise<void> {
 
 .update-error {
   color: var(--error);
-  border-color: rgba(255, 125, 136, 0.2);
+  border-color: var(--error-border);
   background: var(--error-soft);
 }
 
@@ -353,15 +431,15 @@ async function download(): Promise<void> {
 
 .idle-state .mono {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .update-available {
   margin-top: 14px;
   padding: 13px;
-  border: 1px solid rgba(240, 180, 90, 0.2);
+  border: 1px solid var(--warn-border);
   border-radius: var(--radius-md);
-  background: linear-gradient(120deg, var(--warn-soft), transparent 58%);
+  background: var(--warn-soft);
 }
 
 .available-top {
@@ -385,7 +463,7 @@ async function download(): Promise<void> {
 .available-name {
   margin-top: 2px;
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .available-meta {
@@ -393,7 +471,7 @@ async function download(): Promise<void> {
   align-items: center;
   gap: 7px;
   color: var(--text-3);
-  font-size: 10px;
+  font-size: 12px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -408,14 +486,14 @@ async function download(): Promise<void> {
 .release-notes {
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid rgba(240, 180, 90, 0.16);
+  border-top: 1px solid var(--warn-border);
 }
 
 .release-notes p,
 .notes-full {
   color: var(--text-2);
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
@@ -441,6 +519,39 @@ async function download(): Promise<void> {
   margin-top: 9px;
 }
 
+@media (max-width: 520px) {
+  .update-head {
+    flex-wrap: wrap;
+  }
+  .update-actions {
+    margin-left: auto;
+  }
+  .available-top {
+    display: block;
+  }
+  .available-version {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 9px;
+  }
+  .available-meta {
+    justify-content: flex-start;
+    margin-top: 8px;
+  }
+  .available-meta .mono {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .available-actions {
+    flex-wrap: wrap;
+  }
+  .download-meta {
+    flex-wrap: wrap;
+  }
+}
+
 .download-state {
   margin-top: 14px;
   padding: 12px;
@@ -456,7 +567,7 @@ async function download(): Promise<void> {
   justify-content: space-between;
   gap: 10px;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .download-row {
@@ -466,7 +577,7 @@ async function download(): Promise<void> {
 .download-meta {
   margin-top: 7px;
   color: var(--text-3);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .update-ready {
@@ -475,7 +586,7 @@ async function download(): Promise<void> {
   gap: 12px;
   margin-top: 14px;
   padding: 12px;
-  border: 1px solid rgba(70, 213, 151, 0.2);
+  border: 1px solid var(--ok-border);
   border-radius: var(--radius-md);
   background: var(--ok-soft);
 }
@@ -487,7 +598,7 @@ async function download(): Promise<void> {
   height: 32px;
   flex: none;
   border-radius: 50%;
-  background: rgba(70, 213, 151, 0.14);
+  background: var(--ok-soft);
   color: var(--ok);
 }
 
@@ -503,7 +614,7 @@ async function download(): Promise<void> {
 .ready-copy p {
   margin-top: 2px;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
 }
 </style>

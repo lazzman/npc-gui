@@ -1,24 +1,24 @@
 <script setup lang="ts">
 const props = withDefaults(
   defineProps<{
-    modelValue: boolean
-    disabled?: boolean
-    label?: string
+    modelValue: boolean;
+    disabled?: boolean;
+    label?: string;
   }>(),
-  { disabled: false, label: '' },
-)
+  { disabled: false, label: "" },
+);
 
-const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+const emit = defineEmits<{ "update:modelValue": [value: boolean] }>();
 
 function toggle(): void {
-  if (props.disabled) return
-  emit('update:modelValue', !props.modelValue)
+  if (props.disabled) return;
+  emit("update:modelValue", !props.modelValue);
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (event.key === ' ' || event.key === 'Enter') {
-    event.preventDefault()
-    toggle()
+  if (event.key === " " || event.key === "Enter") {
+    event.preventDefault();
+    toggle();
   }
 }
 </script>
@@ -68,7 +68,7 @@ function onKey(event: KeyboardEvent): void {
 }
 
 .switch.on {
-  border-color: rgba(86, 224, 192, 0.4);
+  border-color: var(--accent-border);
   background: var(--accent-soft);
 }
 

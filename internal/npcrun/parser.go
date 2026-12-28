@@ -120,8 +120,12 @@ func (s *StateMachine) Start(pid int, configHash, binaryVersion string) model.Ru
 
 // ObserveLine updates the state machine from one log line.
 func (s *StateMachine) ObserveLine(level, text string, now int64) (changed bool, info model.RuntimeInfo) {
+	return s.ObserveLineRedacted(level, text, text, now)
+}
+
+func (s *StateMachine) ObserveLineRedacted(level, sourceText, storedText string, now int64) (changed bool, info model.RuntimeInfo) {
 	s.LastLogAt = now
-	lower := strings.ToLower(text)
+	lower := strings.ToLower(sourceText)
 	switch {
 	case strings.Contains(lower, "successful connection with server"):
 		if s.State != model.StateOnline {
@@ -136,7 +140,7 @@ func (s *StateMachine) ObserveLine(level, text string, now int64) (changed bool,
 	case strings.Contains(lower, "reconnecting...") || strings.Contains(lower, "will be reconnected in five seconds"):
 		if s.State != model.StateReconnecting {
 			s.State = model.StateReconnecting
-			s.LastError = strings.TrimSpace(text)
+			s.LastError = strings.TrimSpace(storedText)
 			return true, s.Snapshot("")
 		}
 	case strings.Contains(lower, "the connection server failed") ||
@@ -146,7 +150,7 @@ func (s *StateMachine) ObserveLine(level, text string, now int64) (changed bool,
 		strings.Contains(lower, "accept server data error"):
 		if s.State == model.StateOnline || s.State == model.StateRunning || s.State == model.StateStarting {
 			s.State = model.StateReconnecting
-			s.LastError = strings.TrimSpace(text)
+			s.LastError = strings.TrimSpace(storedText)
 			return true, s.Snapshot("")
 		}
 	case strings.Contains(lower, "loading error") ||
@@ -154,11 +158,11 @@ func (s *StateMachine) ObserveLine(level, text string, now int64) (changed bool,
 		strings.Contains(lower, "missing [common]") ||
 		strings.Contains(lower, "web_user may have been occupied"):
 		s.State = model.StateError
-		s.LastError = strings.TrimSpace(text)
+		s.LastError = strings.TrimSpace(storedText)
 		return true, s.Snapshot("")
 	case level == "panic" || level == "fatal":
 		s.State = model.StateError
-		s.LastError = strings.TrimSpace(text)
+		s.LastError = strings.TrimSpace(storedText)
 		return true, s.Snapshot("")
 	}
 	return false, model.RuntimeInfo{}

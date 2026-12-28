@@ -102,8 +102,8 @@ func (s *Store) loadSettings() {
 	if sf.Settings.MaxLogLines <= 0 {
 		sf.Settings.MaxLogLines = 5000
 	}
-	if sf.Settings.Theme == "" {
-		sf.Settings.Theme = "dark"
+	if sf.Settings.Theme != "light" && sf.Settings.Theme != "dark" && sf.Settings.Theme != "system" {
+		sf.Settings.Theme = "system"
 	}
 	if sf.Settings.Locale == "" {
 		sf.Settings.Locale = "zh-CN"
@@ -343,8 +343,8 @@ func (s *Store) SaveSettings(v model.Settings) (model.Settings, error) {
 	if v.MaxLogLines <= 0 {
 		v.MaxLogLines = 5000
 	}
-	if v.Theme == "" {
-		v.Theme = "dark"
+	if v.Theme != "light" && v.Theme != "dark" && v.Theme != "system" {
+		v.Theme = "system"
 	}
 	if v.Locale == "" {
 		v.Locale = "zh-CN"

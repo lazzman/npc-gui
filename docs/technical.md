@@ -22,6 +22,7 @@ npc comes from [djylb/nps](https://github.com/djylb/nps). The application uses n
 | Upstream fact | Technical decision |
 |---|---|
 | npc supports command-line and -config file modes | The application always starts npc with a configuration file |
+| Newer npc `npc://` launch links can encode automatic transport negotiation and HTTP candidate settings | The GUI parses launch links locally, shows imported fields for review, and stores supported candidate settings in the generated configuration |
 | The [common] section has one server_addr | One profile maps to one server |
 | Command-line mode accepts comma-separated servers but puts vkey in argv | Imports split servers into profiles; startup uses configuration files |
 | StartFromFile calls os.Exit(1) on configuration errors, and logging/state are globals | The application validates before start and isolates npc in a subprocess |
@@ -111,12 +112,20 @@ The data directory contains:
 - Validated form fields generate npc.conf.
 - The application starts npc with -config.
 - Advanced configuration supports extra common keys and extra INI sections.
+- Command import parses legacy `-server/-vkey/-type` flags and `npc -launch="npc://..."` commands, including Docker wrappers, without executing them. Launch links like `npc://vkey@host:port/path?type=auto&subprotocol=...&admit_key=...` retain their transport, WebSocket subprotocol, and admission key for profile review and configuration generation. Shared options such as `-proxy` and `-proto_version` apply to every candidate. Unsupported parameters are reported without echoing their values.
+- Automatic transport and admission-key link settings require an npc binary that supports the selected link type; the import preview makes this requirement explicit.
+
+### Interface appearance
+
+- Settings persist one of three appearance modes: follow the operating system, light, or dark.
+- Follow-system mode responds to operating-system light/dark changes while the application is open.
 
 ### Security boundaries
 
 - All commands go through exec.Command and never through a shell.
 - vkey is written only to 0600 configuration files and profile JSON, never to process arguments.
-- Configuration previews mask secrets by default; exporting real configuration or profiles with secrets shows a warning.
+- Configuration previews mask vkey and admission keys by default. If an address containing query parameters cannot be parsed, the preview hides it entirely. Enter credentials in their dedicated fields, not in the server address. Profile exports without secrets remove both keys, including legacy address parameters. Exporting the actual configuration includes credentials and shows a warning.
+- The process manager recognizes state changes from the original log message and masks connection keys before storing or publishing log entries and error details.
 - npc downloads verify the GitHub asset digest, and extraction rejects path traversal and symbolic links.
 - Client updates use only the repository injected at build time; release builds do not allow users to change the update URL.
 - Logs may contain web credentials printed by npc, so export requires a review of the sharing scope.

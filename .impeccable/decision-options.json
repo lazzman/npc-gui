@@ -1,0 +1,100 @@
+{
+  "title": "为 NPC GUI 选择界面方向",
+  "question": "三种方向都保留全部能力，并提供跟随系统、明色和暗色。选择最适合长期使用的一种，也可以要求重抽。",
+  "options": [
+    {
+      "id": "indexed-workspace",
+      "kind": "assigned",
+      "label": "分色索引",
+      "thesis": "像一本整理清楚的技术手册，连接、配置与导入核对各有位置。",
+      "lineage": "Technical loose-leaf manuals and color-coded section indexes",
+      "palette": ["#f5f3fa", "#ffffff", "#3b3264", "#6b56c1", "#e6e0f6"],
+      "materials": ["muted violet work area", "crisp flat paper-like surfaces", "system UI sans"],
+      "viewport": "A compact violet-tinted sidebar, profile list at left and a clearly separated editor at right; empty profiles lead with a large paste-command area and manual-create alternative.",
+      "risk": "The muted violet must remain a functional grouping cue rather than turning every control into decoration.",
+      "raised": [
+        {"from": "Star atlas", "raise": "State distinctions remain readable at a glance and never rely on color alone."},
+        {"from": "Monochrome product", "raise": "Every large area earns its place through a real configuration task, not a decorative metric."},
+        {"from": "Cassette J-card", "raise": "Stable aligned metadata makes scanning many profiles predictable."},
+        {"from": "Character catalog", "raise": "A selected profile remains unmistakable in all themes."},
+        {"from": "Lexicon", "raise": "Secondary information keeps a readable type floor and fixed comfortable line measure."},
+        {"from": "Split-flap concourse", "raise": "Important state and action columns retain stable positions as values change."}
+      ],
+      "html": ".impeccable/mocks/decision/indexed-workspace.html"
+    },
+    {
+      "id": "wayfinding-workspace",
+      "kind": "pick",
+      "kicker": "IMPECCABLE’S PICK",
+      "label": "城市导向",
+      "thesis": "像清晰的城市导向系统，以蓝白层次把连接和下一步操作说明白。",
+      "lineage": "Northern European transit wayfinding graphic standards",
+      "palette": ["#edf3f8", "#ffffff", "#183d62", "#2468b4", "#dcebdc"],
+      "materials": ["cool blue ground", "dark blue navigation", "workhorse sans"],
+      "viewport": "A blue side navigation, a compact connection-health summary, and a clear configuration workspace with command-import review.",
+      "risk": "More familiar to desktop-tool users, but also closer to the polished category norm.",
+      "html": ".impeccable/mocks/decision/wayfinding-workspace.html"
+    },
+    {
+      "id": "star-atlas", "kind": "challenger", "catalogId": "notation-diagram-systems-star-atlas", "verdict": "declined",
+      "label": "星图", "thesis": "以冷深蓝和清楚的状态层次组织工作区。",
+      "palette": ["#101a32", "#f6f5eb", "#d99b59"], "materials": ["night chart", "tabular data"],
+      "viewport": "Standard profile list and editor on a dark chart-toned ground, with states kept explicit.",
+      "case": "Audience identification and configuration clarity are both weaker than the indexed workspace; a spatial chart does not explain importing fields.",
+      "kept": "State distinctions at a glance.", "risk": "Night-sky associations can overwhelm ordinary form work."
+    },
+    {
+      "id": "monochrome-product", "kind": "challenger", "catalogId": "digital-design-canon-monochrome-product-marketing", "verdict": "declined",
+      "label": "黑白产品", "thesis": "用黑白和少量强调色收紧界面。",
+      "palette": ["#f6f6f5", "#18191b", "#465ce0"], "materials": ["neutral scale", "hairline controls"],
+      "viewport": "A neutral side navigation and standard list/editor, with a solid primary import button.",
+      "case": "It is familiar but less distinctive to this user's working scene, while claim-and-proof sequencing offers less configuration clarity than field review.",
+      "kept": "Every large surface must justify itself with a real task.", "risk": "Can become generic without improving the workflow."
+    },
+    {
+      "id": "cassette-card", "kind": "challenger", "catalogId": "vernacular-ephemera-cassette-j-card", "verdict": "declined",
+      "label": "磁带内页", "thesis": "把配置排列得像对齐的曲目单。",
+      "palette": ["#fbfaf5", "#2e4a8f", "#b42d38"], "materials": ["white stock", "blue notation"],
+      "viewport": "A standard profile list and editor with tightly aligned metadata rows.",
+      "case": "A music artifact does not identify this operator audience, and its folded hierarchy is less clear for connection settings.",
+      "kept": "Stable alignment of dense metadata.", "risk": "Handwritten character would reduce scanability."
+    },
+    {
+      "id": "character-catalog", "kind": "challenger", "catalogId": "pop-culture-shelf-character-goods-catalog", "verdict": "declined",
+      "label": "角色图鉴", "thesis": "用分明的选择态区分每个连接。",
+      "palette": ["#f7e7ef", "#e5e9fb", "#5b457a"], "materials": ["flat pastel", "clear selection"],
+      "viewport": "Standard profile navigation with distinct active selection and a readable editor.",
+      "case": "A character roster is less aligned with developer operations, and decorative cells compete with configuration fields.",
+      "kept": "Unmistakable selected entity.", "risk": "Playfulness can trivialize critical connection errors."
+    },
+    {
+      "id": "lexicon", "kind": "challenger", "catalogId": "rw-lexicon-shoulder-and-plate", "verdict": "declined",
+      "label": "词典页", "thesis": "用清楚的阅读尺度安排配置。",
+      "palette": ["#f3eddf", "#25221f", "#2e6292"], "materials": ["cream stock", "fixed text measure"],
+      "viewport": "A standard list/editor layout with compact guide headings and constrained helper-text measure.",
+      "case": "Lexicographic apparatus is less familiar to daily tunnel operation, and its dense text ranks poorly for form scanning.",
+      "kept": "Readable type floor and line measure.", "risk": "Book-like typography would slow operations."
+    },
+    {
+      "id": "concourse", "kind": "challenger", "catalogId": "signals-instruments-split-flap-concourse", "verdict": "declined",
+      "label": "车站时刻板", "thesis": "把状态和动作保持在稳定列位。",
+      "palette": ["#202527", "#f6f7f2", "#dfab4d"], "materials": ["matte dark ground", "stable rows"],
+      "viewport": "A standard connection table beside a configuration form, with status kept in a stable column.",
+      "case": "A departure display is less relevant than configuration indexing, and its motion/density do not improve import clarity.",
+      "kept": "Stable placement while live data changes.", "risk": "A literal board becomes a costume rather than a desktop workspace."
+    }
+  ],
+  "reroll": {"registers": ["safer", "bolder"]},
+  "buildPath": {"value": "code", "toggle": false},
+  "canon": true,
+  "canonCard": {
+    "kind": "canon", "label": "常规桌面工具",
+    "thesis": "熟悉的中性灰侧栏和列表编辑器，优先使用标准桌面布局。",
+    "palette": ["#f5f6f8", "#ffffff", "#22252b", "#3267ce"],
+    "materials": ["neutral gray", "native-style controls"],
+    "viewport": "A neutral sidebar, a profile list and standard form editor with a primary command import action.",
+    "risk": "Familiar by design, without a distinctive visual voice.",
+    "html": ".impeccable/mocks/decision/canon-workspace.html"
+  },
+  "steer": true
+}

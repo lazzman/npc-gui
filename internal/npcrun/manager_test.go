@@ -16,6 +16,27 @@ import (
 	"npc-gui/internal/model"
 )
 
+func TestRedactConnectionSecrets(t *testing.T) {
+	profile := model.Profile{VKey: "client-vkey", AdmitKey: "admit+key=one"}
+	line := "server_addr=auto://host:8024/ws?admit_key=admit%2Bkey%3Done admit_key=admit+key=one vkey=client-vkey"
+	redacted := connectionRedactor(profile).Replace(line)
+	if strings.Contains(redacted, profile.VKey) || strings.Contains(redacted, "admit%2Bkey%3Done") || strings.Contains(redacted, "admit+key=one") {
+		t.Fatalf("connection credentials remain in log: %s", redacted)
+	}
+	if strings.Count(redacted, "********") < 3 {
+		t.Fatalf("expected both keys and the escaped key to be redacted: %s", redacted)
+	}
+}
+
+func TestRedactConnectionSecretsUsesTrimmedLongestValues(t *testing.T) {
+	profile := model.Profile{VKey: "client-key", AdmitKey: " client-key-long "}
+	line := "vkey=client-key admit_key=client-key-long"
+	redacted := connectionRedactor(profile).Replace(line)
+	if redacted != "vkey=******** admit_key=********" {
+		t.Fatalf("overlapping or trimmed credential remains in log: %s", redacted)
+	}
+}
+
 func TestManagerFakeProcess(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(dir, "fake-npc.sh")

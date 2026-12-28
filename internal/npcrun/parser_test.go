@@ -1,6 +1,9 @@
 package npcrun
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,12 +58,68 @@ func TestStateMachineTransitions(t *testing.T) {
 	}
 }
 
+func TestStateMachineClassifiesRawTextAndStoresRedactedError(t *testing.T) {
+	sm := NewStateMachine()
+	sm.Start(100, "hash", "0.34.10")
+	changed, info := sm.ObserveLineRedacted("info", "Successful connection with server", "Successful ******** with server", 1)
+	if !changed || info.State != model.StateOnline {
+		t.Fatalf("redacted status line did not mark the connection online: %+v", info)
+	}
+	changed, info = sm.ObserveLineRedacted("error", "The connection server failed", "The ******** server failed", 2)
+	if !changed || info.State != model.StateReconnecting || info.LastError != "The ******** server failed" {
+		t.Fatalf("state transition or stored error was not safely redacted: %+v", info)
+	}
+}
+
 func TestStateMachineFatal(t *testing.T) {
 	sm := NewStateMachine()
 	sm.Start(1, "", "")
 	changed, info := sm.ObserveLine("error", "Config file loading error: missing [common]", 1)
 	if !changed || info.State != model.StateError {
 		t.Fatalf("fatal info = %+v", info)
+	}
+}
+
+func TestHandleLineProtectsLogsAndState(t *testing.T) {
+	dir := t.TempDir()
+	file, err := newRotatingLog(dir, "capture.log", 4096, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(file.Close)
+	profile := model.Profile{ID: "test", VKey: "connection", AdmitKey: " connection+Demo=1 "}
+	var states []model.RuntimeInfo
+	var published []model.LogEntry
+	manager := NewManager(dir, 10, func(event string, payload any) {
+		switch event {
+		case "runtime:logs":
+			published = append(published, payload.(model.LogPage).Entries...)
+		case "runtime:state":
+			states = append(states, payload.(model.RuntimeInfo))
+		}
+	}, nil)
+	run := &instance{
+		m: manager, profile: profile, state: NewStateMachine(), redactor: connectionRedactor(profile),
+		ring: NewRing(10), logFile: file, logCh: make(chan model.LogEntry, 2), brokerDone: make(chan struct{}),
+	}
+	run.state.Start(123, "", "")
+	run.handleLine("INF Successful connection with server", "stdout")
+	run.handleLine("ERR The connection server failed connection+Demo=1 connection%2BDemo%3D1 connection%2bDemo%3d1", "stderr")
+	close(run.logCh)
+	run.broker()
+	file.Close()
+	const maskedFailure = "The ******** server failed ******** ******** ********"
+	if len(states) != 2 || states[0].State != model.StateOnline || states[1].State != model.StateReconnecting || states[1].LastError != maskedFailure {
+		t.Fatal("expected an online event then a reconnect event with a masked error")
+	}
+	for _, entries := range [][]model.LogEntry{published, run.ring.After(profile.ID, 0, 10).Entries} {
+		if len(entries) != 2 || entries[0].Text != "Successful ******** with server" || entries[1].Text != maskedFailure || entries[1].Level != "error" {
+			t.Fatal("log buffer and emitted batch must contain only masked text and retain levels")
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "capture.log"))
+	if err != nil || !strings.Contains(string(data), maskedFailure) || strings.Contains(string(data), profile.VKey) {
+		t.Fatal("disk log did not contain the masked output")
 	}
 }
 

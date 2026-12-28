@@ -23,7 +23,7 @@ Users create one profile per NPS server and configure the address, vkey, connect
 
 ### Launch command import
 
-The NPS admin console generates an npc launch command. Users paste the command into the import entry, and the application parses the server address, vkey, and connection type into profile fields. The command itself is never executed.
+The NPS admin console generates legacy npc flags or a newer `npc://` launch link, sometimes wrapped in a Docker command. Users paste the complete text into the import entry. The application reviews the resulting profile fields, preserves supported launch settings such as automatic type, WebSocket subprotocol, and admit key, and reports unsupported parameters. Import parses text only: it never runs npc commands or starts a Docker container.
 
 ### Connection monitoring and troubleshooting
 
@@ -39,7 +39,7 @@ The application provides a system tray, launch at login, and desktop notificatio
 
 ## Core capabilities
 
-- **Connection profiles** cover server address, vkey, TCP/TLS/KCP/QUIC/WS/WSS, proxy, DNS/NTP, reconnect settings, authentication, and rate limits.
+- **Connection profiles** cover server address, vkey, auto/TCP/TLS/KCP/QUIC/WS/WSS/HTTP/HTTPS, proxy, DNS/NTP, reconnect settings, authentication, and rate limits.
 - **Command fill** populates basic fields after a user pastes an npc launch command and does not execute the command.
 - **Multi-instance operation** runs one npc process per profile; profiles do not affect each other.
 - **Managed configuration** generates a separate npc.conf per profile and keeps vkey out of process arguments.
@@ -48,6 +48,7 @@ The application provides a system tray, launch at login, and desktop notificatio
 - **NPC core management** supports detection, local selection, upstream download, SHA-256 verification, and version checks.
 - **Client updates** use GitHub Releases for checks, downloads, verification, helper replacement, and rollback.
 - **System integration** provides tray actions, launch at login, and notifications for connection errors, recovery, and new versions.
+- **Appearance** supports follow-system, light, and dark modes; follow-system responds to operating-system appearance changes.
 
 ## Workflows
 
@@ -55,7 +56,7 @@ The application provides a system tray, launch at login, and desktop notificatio
 
 1. The application opens the setup page and offers automatic npc download, local file selection, or PATH detection.
 2. After npc is ready, the user creates the first connection profile.
-3. The user enters the server address, vkey, and connection type, or pastes an NPS launch command.
+3. The user enters the server address, vkey, and connection type, or pastes an NPS launch command and reviews the parsed fields.
 4. The application saves the profile, generates its configuration, and starts the connection.
 5. The dashboard shows runtime state and the log page shows npc output.
 

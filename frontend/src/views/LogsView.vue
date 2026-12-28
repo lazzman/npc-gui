@@ -1,155 +1,170 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import {
   ArrowDownToLine,
   Eraser,
   Search,
   TerminalSquare,
   WrapText,
-} from 'lucide-vue-next'
-import type { LogEntry } from '@/lib/types'
-import { levelRank } from '@/lib/format'
-import { backend, errorMessage } from '@/lib/backend'
-import { useAppStore } from '@/stores/app'
-import { useProfilesStore } from '@/stores/profiles'
-import { useRuntimesStore } from '@/stores/runtimes'
-import { useLogsStore } from '@/stores/logs'
-import LogConsole from '@/components/logs/LogConsole.vue'
-import SegmentedControl from '@/components/ui/SegmentedControl.vue'
-import EmptyState from '@/components/ui/EmptyState.vue'
+} from "lucide-vue-next";
+import type { LogEntry } from "@/lib/types";
+import { levelRank } from "@/lib/format";
+import { backend, errorMessage } from "@/lib/backend";
+import { useAppStore } from "@/stores/app";
+import { useProfilesStore } from "@/stores/profiles";
+import { useRuntimesStore } from "@/stores/runtimes";
+import { useLogsStore } from "@/stores/logs";
+import LogConsole from "@/components/logs/LogConsole.vue";
+import SegmentedControl from "@/components/ui/SegmentedControl.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 
-const app = useAppStore()
-const profiles = useProfilesStore()
-const runtimes = useRuntimesStore()
-const logs = useLogsStore()
-const route = useRoute()
+const app = useAppStore();
+const profiles = useProfilesStore();
+const runtimes = useRuntimesStore();
+const logs = useLogsStore();
+const route = useRoute();
 
-const selected = ref<string>('all')
-const minLevel = ref<string>('debug')
-const search = ref('')
-const follow = ref(true)
-const wrap = ref(false)
-const loading = ref(false)
+const selected = ref<string>("all");
+const minLevel = ref<string>("debug");
+const search = ref("");
+const follow = ref(true);
+const wrap = ref(false);
+const loading = ref(false);
 
 const levelOptions = [
-  { value: 'debug', label: '全部' },
-  { value: 'info', label: '信息+' },
-  { value: 'warn', label: '警告+' },
-  { value: 'error', label: '错误' },
-]
+  { value: "debug", label: "全部" },
+  { value: "info", label: "信息+" },
+  { value: "warn", label: "警告+" },
+  { value: "error", label: "错误" },
+];
 
 const profileOptions = computed(() => [
-  { id: 'all', name: '全部连接' },
-  ...profiles.items.map((p) => ({ id: p.id, name: p.name || '未命名连接' })),
-])
+  { id: "all", name: "全部连接" },
+  ...profiles.items.map((p) => ({ id: p.id, name: p.name || "未命名连接" })),
+]);
 
 const selectedName = computed(() => {
-  if (selected.value === 'all') return '全部连接'
-  return profiles.items.find((p) => p.id === selected.value)?.name || '未知连接'
-})
+  if (selected.value === "all") return "全部连接";
+  return (
+    profiles.items.find((p) => p.id === selected.value)?.name || "未知连接"
+  );
+});
 
 const currentState = computed(() => {
-  if (selected.value === 'all') return null
-  return runtimes.get(selected.value).state
-})
+  if (selected.value === "all") return null;
+  return runtimes.get(selected.value).state;
+});
 
 function sourceEntries(): LogEntry[] {
-  if (selected.value === 'all') return logs.all
-  return logs.get(selected.value)
+  if (selected.value === "all") return logs.all;
+  return logs.get(selected.value);
 }
 
 const filtered = computed(() => {
-  const threshold = levelRank(minLevel.value)
-  const q = search.value.trim().toLowerCase()
+  const threshold = levelRank(minLevel.value);
+  const q = search.value.trim().toLowerCase();
   return sourceEntries()
     .filter((entry) => levelRank(entry.level) >= threshold)
     .filter((entry) => {
-      if (!q) return true
-      return entry.text.toLowerCase().includes(q) || entry.level.includes(q)
+      if (!q) return true;
+      return entry.text.toLowerCase().includes(q) || entry.level.includes(q);
     })
-    .slice(-3000)
-})
+    .slice(-3000);
+});
 
-const total = computed(() => sourceEntries().length)
-const truncated = computed(() => sourceEntries().length > 3000)
+const total = computed(() => sourceEntries().length);
+const truncated = computed(() => sourceEntries().length > 3000);
 
 function profileName(id?: string): string {
-  if (!id) return '系统'
-  return profiles.items.find((p) => p.id === id)?.name || id.slice(0, 6)
+  if (!id) return "系统";
+  return profiles.items.find((p) => p.id === id)?.name || id.slice(0, 6);
+}
+
+function sourceState(id: string): string {
+  const state = runtimes.get(id).state;
+  if (state === "online") return "在线";
+  if (state === "reconnecting") return "重连中";
+  if (state === "starting") return "启动中";
+  if (state === "running") return "运行中";
+  if (state === "stopping") return "停止中";
+  if (state === "error") return "异常";
+  return "已停止";
 }
 
 async function loadHistory(id: string): Promise<void> {
-  if (id === 'all') return
-  loading.value = true
+  if (id === "all") return;
+  loading.value = true;
   try {
-    const page = await backend.getLogs(id, 0, 5000)
-    logs.addPage(page)
+    const page = await backend.getLogs(id, 0, 5000);
+    logs.addPage(page);
   } catch (err) {
-    app.toast('error', '读取日志失败', errorMessage(err))
+    app.toast("error", "读取日志失败", errorMessage(err));
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 function selectProfile(id: string): void {
-  selected.value = id
-  follow.value = true
-  if (id !== 'all') void loadHistory(id)
+  selected.value = id;
+  follow.value = true;
+  if (id !== "all") void loadHistory(id);
 }
 
 async function clear(): Promise<void> {
-  if (selected.value === 'all') {
-    app.toast('warn', '请选择具体连接后再清空日志')
-    return
+  if (selected.value === "all") {
+    app.toast("warn", "请选择具体连接后再清空日志");
+    return;
   }
   try {
-    await backend.clearLogs(selected.value)
-    logs.clear(selected.value)
-    app.toast('success', '日志已清空')
+    await backend.clearLogs(selected.value);
+    logs.clear(selected.value);
+    app.toast("success", "日志已清空");
   } catch (err) {
-    app.toast('error', '清空失败', errorMessage(err))
+    app.toast("error", "清空失败", errorMessage(err));
   }
 }
 
 async function exportLogs(): Promise<void> {
-  if (selected.value === 'all') {
-    app.toast('warn', '请选择具体连接后再导出日志')
-    return
+  if (selected.value === "all") {
+    app.toast("warn", "请选择具体连接后再导出日志");
+    return;
   }
   try {
-    const result = await backend.exportLogs(selected.value)
-    if (result.result.ok) app.toast('success', '日志已导出', result.value)
-    else app.toast('info', '导出', result.result.message)
+    const result = await backend.exportLogs(selected.value);
+    if (result.result.ok) app.toast("success", "日志已导出", result.value);
+    else app.toast("info", "导出", result.result.message);
   } catch (err) {
-    app.toast('error', '导出失败', errorMessage(err))
+    app.toast("error", "导出失败", errorMessage(err));
   }
 }
 
 function scrollBottom(): void {
-  follow.value = true
+  follow.value = true;
 }
 
 watch(
   () => route.query.profile,
   (value) => {
-    if (typeof value === 'string' && profiles.items.some((p) => p.id === value)) {
-      selectProfile(value)
+    if (
+      typeof value === "string" &&
+      profiles.items.some((p) => p.id === value)
+    ) {
+      selectProfile(value);
     }
   },
   { immediate: true },
-)
+);
 
 onMounted(() => {
-  if (selected.value !== 'all') void loadHistory(selected.value)
-})
+  if (selected.value !== "all") void loadHistory(selected.value);
+});
 </script>
 
 <template>
   <div class="page logs-page">
     <header class="page-header">
       <div>
-        <div class="kicker">console</div>
         <h1 class="page-title">运行日志</h1>
         <p class="page-subtitle">
           {{ selectedName }} · 最新日志实时追加，最多保留 5000 行内存缓冲。
@@ -168,7 +183,7 @@ onMounted(() => {
     <div class="logs-layout">
       <aside class="profiles-rail panel">
         <div class="rail-head">
-          <span class="kicker">sources</span>
+          <span class="label">日志来源</span>
           <span class="mono tiny subtle">{{ profiles.items.length + 1 }}</span>
         </div>
         <button
@@ -192,12 +207,24 @@ onMounted(() => {
           type="button"
           @click="selectProfile(profile.id)"
         >
-          <span class="dot" :class="runtimes.get(profile.id).state === 'online' ? 'dot-online' : runtimes.get(profile.id).state === 'error' ? 'dot-error' : ''" />
+          <span
+            class="dot"
+            :class="
+              runtimes.get(profile.id).state === 'online'
+                ? 'dot-online'
+                : runtimes.get(profile.id).state === 'error'
+                  ? 'dot-error'
+                  : ''
+            "
+          />
           <span class="source-copy">
-            <span class="ellipsis">{{ profile.name || '未命名连接' }}</span>
+            <span class="ellipsis">{{ profile.name || "未命名连接" }}</span>
             <small class="mono ellipsis">{{ profile.server }}</small>
+            <small class="source-state">{{ sourceState(profile.id) }}</small>
           </span>
-          <span class="source-count mono">{{ logs.get(profile.id).length }}</span>
+          <span class="source-count mono">{{
+            logs.get(profile.id).length
+          }}</span>
         </button>
 
         <div class="rail-foot">
@@ -209,14 +236,33 @@ onMounted(() => {
       <section class="console-panel panel">
         <div class="console-toolbar">
           <div class="toolbar-left">
-            <SegmentedControl v-model="minLevel" :options="levelOptions" aria-label="日志等级" />
+            <SegmentedControl
+              v-model="minLevel"
+              :options="levelOptions"
+              aria-label="日志等级"
+            />
             <div class="search-box">
               <Search :size="13" />
-              <input v-model="search" class="search-input" placeholder="搜索日志…" aria-label="搜索日志" />
+              <input
+                v-model="search"
+                class="search-input"
+                placeholder="搜索日志…"
+                aria-label="搜索日志"
+              />
             </div>
           </div>
           <div class="toolbar-right">
-            <span v-if="currentState" class="badge" :class="currentState === 'online' ? 'badge-ok' : currentState === 'error' ? 'badge-error' : 'badge-warn'">
+            <span
+              v-if="currentState"
+              class="badge"
+              :class="
+                currentState === 'online'
+                  ? 'badge-ok'
+                  : currentState === 'error'
+                    ? 'badge-error'
+                    : 'badge-warn'
+              "
+            >
               {{ currentState }}
             </span>
             <button
@@ -243,7 +289,9 @@ onMounted(() => {
           </div>
         </div>
 
-        <div v-if="truncated" class="truncate-tip">仅显示最后 3000 行，更多日志请在磁盘文件中查看。</div>
+        <div v-if="truncated" class="truncate-tip">
+          仅显示最后 3000 行，更多日志请在磁盘文件中查看。
+        </div>
 
         <div class="console-wrap">
           <LogConsole
@@ -252,13 +300,19 @@ onMounted(() => {
             :wrap="wrap"
             :show-profile="selected === 'all'"
             :profile-name="profileName"
-            :empty-text="selected === 'all' ? '还没有任何连接输出日志。' : '该连接还没有日志。启动后 npc 的输出会实时显示。'"
+            :empty-text="
+              selected === 'all'
+                ? '还没有任何连接输出日志。'
+                : '该连接还没有日志。启动后 npc 的输出会实时显示。'
+            "
           />
         </div>
 
         <footer class="console-foot">
           <span class="mono">{{ filtered.length }} / {{ total }} 行</span>
-          <span class="subtle small">日志可能包含 vkey 派生凭据，导出前请确认分享范围。</span>
+          <span class="subtle small"
+            >日志可能包含 vkey 派生凭据，导出前请确认分享范围。</span
+          >
         </footer>
       </section>
     </div>
@@ -315,8 +369,8 @@ onMounted(() => {
 }
 
 .source-item.active {
-  background: var(--surface-3);
-  border-color: var(--border);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
 }
 
 .source-icon {
@@ -336,17 +390,21 @@ onMounted(() => {
   gap: 1px;
   min-width: 0;
   flex: 1;
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .source-copy small {
   color: var(--text-3);
-  font-size: 9.5px;
+  font-size: 12px;
+}
+
+.source-state {
+  color: var(--text-2) !important;
 }
 
 .source-count {
   color: var(--text-4);
-  font-size: 9.5px;
+  font-size: 12px;
   flex: none;
 }
 
@@ -414,7 +472,7 @@ onMounted(() => {
   outline: 0;
   background: transparent;
   color: var(--text);
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .toolbar-btn {
@@ -427,7 +485,7 @@ onMounted(() => {
   border-radius: 5px;
   background: transparent;
   color: var(--text-3);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .toolbar-btn:hover {
@@ -445,7 +503,7 @@ onMounted(() => {
   border-bottom: 1px solid var(--border-soft);
   background: var(--warn-soft);
   color: var(--warn);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .console-wrap {
@@ -462,7 +520,7 @@ onMounted(() => {
   padding: 7px 12px;
   background: var(--surface);
   color: var(--text-3);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 @media (max-width: 1000px) {
@@ -486,14 +544,29 @@ onMounted(() => {
     flex: none;
   }
 
-  .source-copy small,
+  .source-copy small:not(.source-state),
   .source-count {
     display: none;
   }
 
+  .source-state { display: inline !important; }
+
   .console-toolbar {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .toolbar-left {
+    flex-wrap: wrap;
+  }
+  .toolbar-left :deep(.segmented) {
+    flex-shrink: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .toolbar-left .search-box {
+    flex-basis: 100%;
+    width: 100%;
   }
 
   .search-input {

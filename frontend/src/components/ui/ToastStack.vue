@@ -1,21 +1,26 @@
 <script setup lang="ts">
-import { CheckCircle2, Info, TriangleAlert, X, XCircle } from 'lucide-vue-next'
-import { useAppStore } from '@/stores/app'
+import { CheckCircle2, Info, TriangleAlert, X, XCircle } from "lucide-vue-next";
+import { useAppStore } from "@/stores/app";
 
-const app = useAppStore()
+const app = useAppStore();
 
 const icons = {
   success: CheckCircle2,
   info: Info,
   warn: TriangleAlert,
   error: XCircle,
-}
+};
 </script>
 
 <template>
   <div class="toast-stack" aria-live="polite" aria-atomic="false">
     <TransitionGroup name="toast">
-      <div v-for="toast in app.toasts" :key="toast.id" class="toast" :class="'toast-' + toast.level">
+      <div
+        v-for="toast in app.toasts"
+        :key="toast.id"
+        class="toast"
+        :class="'toast-' + toast.level"
+      >
         <span class="toast-icon">
           <component :is="icons[toast.level]" :size="17" :stroke-width="1.9" />
         </span>
@@ -23,7 +28,12 @@ const icons = {
           <strong>{{ toast.message }}</strong>
           <p v-if="toast.detail">{{ toast.detail }}</p>
         </div>
-        <button class="toast-close" type="button" aria-label="关闭提示" @click="app.dismissToast(toast.id)">
+        <button
+          class="toast-close"
+          type="button"
+          aria-label="关闭提示"
+          @click="app.dismissToast(toast.id)"
+        >
           <X :size="14" />
         </button>
       </div>
@@ -51,14 +61,13 @@ const icons = {
   padding: 11px 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background: rgba(17, 25, 34, 0.96);
+  background: var(--surface);
   box-shadow: var(--shadow-lg);
-  backdrop-filter: blur(16px);
   pointer-events: auto;
 }
 
-[data-theme='light'] .toast {
-  background: rgba(255, 255, 255, 0.97);
+[data-theme="light"] .toast {
+  background: var(--surface);
 }
 
 .toast-icon {
@@ -107,7 +116,7 @@ const icons = {
 .toast-copy p {
   margin-top: 2px;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
   word-break: break-word;
 }

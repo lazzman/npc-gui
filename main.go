@@ -36,7 +36,7 @@ func main() {
 		MinWidth:                 1040,
 		MinHeight:                680,
 		StartHidden:              hidden,
-		BackgroundColour:         &options.RGBA{R: 11, G: 15, B: 20, A: 1},
+		BackgroundColour:         &options.RGBA{R: 245, G: 243, B: 250, A: 1},
 		OnStartup:                app.startup,
 		OnShutdown:               app.shutdown,
 		OnBeforeClose:            app.beforeClose,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import {
   Cable,
   FileJson,
@@ -9,295 +9,338 @@ import {
   Search,
   ShieldAlert,
   Trash2,
-  TriangleAlert,
-} from 'lucide-vue-next'
-import type { Profile, RuntimeInfo } from '@/lib/types'
-import { emptyProfile } from '@/lib/types'
-import { backend, errorMessage } from '@/lib/backend'
-import { activeState, stateLabel } from '@/lib/format'
-import { useAppStore } from '@/stores/app'
-import { useProfilesStore } from '@/stores/profiles'
-import { useRuntimesStore } from '@/stores/runtimes'
-import ProfileEditor from '@/components/profiles/ProfileEditor.vue'
-import ImportCommandDialog from '@/components/profiles/ImportCommandDialog.vue'
-import StatusBadge from '@/components/ui/StatusBadge.vue'
-import ModalDialog from '@/components/ui/ModalDialog.vue'
-import EmptyState from '@/components/ui/EmptyState.vue'
+} from "lucide-vue-next";
+import type { Profile, RuntimeInfo } from "@/lib/types";
+import { emptyProfile } from "@/lib/types";
+import { backend, errorMessage } from "@/lib/backend";
+import { activeState } from "@/lib/format";
+import { useAppStore } from "@/stores/app";
+import { useProfilesStore } from "@/stores/profiles";
+import { useRuntimesStore } from "@/stores/runtimes";
+import ProfileEditor from "@/components/profiles/ProfileEditor.vue";
+import StatusBadge from "@/components/ui/StatusBadge.vue";
+import ModalDialog from "@/components/ui/ModalDialog.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
+import CommandImport from "@/components/profiles/CommandImport.vue";
 
-const app = useAppStore()
-const profiles = useProfilesStore()
-const runtimes = useRuntimesStore()
-const route = useRoute()
-const router = useRouter()
+const app = useAppStore();
+const profiles = useProfilesStore();
+const runtimes = useRuntimesStore();
+const route = useRoute();
+const router = useRouter();
 
-const creating = ref(false)
-const draft = ref<Profile>(emptyProfile())
-const saving = ref(false)
-const revision = ref(0)
-const fieldErrors = ref<Record<string, string>>({})
-const editorDirty = ref(false)
-const editor = ref<InstanceType<typeof ProfileEditor> | null>(null)
-const importOpen = ref(false)
-const deleteTarget = ref<Profile | null>(null)
-const discardOpen = ref(false)
-const pendingSelectId = ref<string | null>(null)
-const pendingCreate = ref(false)
+const creating = ref(false);
+const draft = ref<Profile>(emptyProfile());
+const saving = ref(false);
+const revision = ref(0);
+const fieldErrors = ref<Record<string, string>>({});
+const editorDirty = ref(false);
+const editor = ref<InstanceType<typeof ProfileEditor> | null>(null);
+const quickImport = ref(false);
+const firstProfile = computed(() => !profiles.items.length && !creating.value);
+const deleteTarget = ref<Profile | null>(null);
+const discardOpen = ref(false);
+const pendingSelectId = ref<string | null>(null);
+const pendingCreate = ref(false);
 
 const current = computed<Profile>(() => {
-  if (creating.value) return draft.value
-  return profiles.selected ?? emptyProfile()
-})
+  if (creating.value) return draft.value;
+  return profiles.selected ?? emptyProfile();
+});
 
 const currentRuntime = computed<RuntimeInfo>(() => {
-  if (creating.value) return { profileId: '', state: 'stopped', reconnects: 0, pendingRestart: false }
-  return runtimes.get(profiles.selectedId)
-})
+  if (creating.value)
+    return {
+      profileId: "",
+      state: "stopped",
+      reconnects: 0,
+      pendingRestart: false,
+    };
+  return runtimes.get(profiles.selectedId);
+});
 
-const hasEditor = computed(() => creating.value || Boolean(profiles.selected))
+const hasEditor = computed(() => creating.value || Boolean(profiles.selected));
 
 function makeNewDraft(): Profile {
-  const p = emptyProfile()
-  p.name = ''
-  p.logLevel = app.settings.defaultLogLevel || 'info'
-  p.autoReconnection = true
-  return p
+  const p = emptyProfile();
+  p.name = "";
+  p.logLevel = app.settings.defaultLogLevel || "info";
+  p.autoReconnection = true;
+  return p;
 }
 
 function requestCreate(): void {
   if (editorDirty.value) {
-    pendingCreate.value = true
-    pendingSelectId.value = null
-    discardOpen.value = true
-    return
+    pendingCreate.value = true;
+    pendingSelectId.value = null;
+    discardOpen.value = true;
+    return;
   }
-  startCreate()
+  startCreate();
 }
 
 function startCreate(): void {
-  creating.value = true
-  draft.value = makeNewDraft()
-  profiles.select('')
-  fieldErrors.value = {}
-  editorDirty.value = false
-  void router.replace({ name: 'profiles', query: { new: '1' } })
+  revision.value++;
+  creating.value = true;
+  draft.value = makeNewDraft();
+  profiles.select("");
+  fieldErrors.value = {};
+  editorDirty.value = false;
+  void router.replace({ name: "profiles", query: { new: "1" } });
 }
 
 function requestSelect(id: string): void {
-  if (id === profiles.selectedId && !creating.value) return
+  if (id === profiles.selectedId && !creating.value) return;
   if (editorDirty.value) {
-    pendingSelectId.value = id
-    pendingCreate.value = false
-    discardOpen.value = true
-    return
+    pendingSelectId.value = id;
+    pendingCreate.value = false;
+    discardOpen.value = true;
+    return;
   }
-  selectNow(id)
+  selectNow(id);
 }
 
 function selectNow(id: string): void {
-  creating.value = false
-  draft.value = emptyProfile()
-  profiles.select(id)
-  fieldErrors.value = {}
-  editorDirty.value = false
-  void router.replace({ name: 'profiles', query: { id } })
+  creating.value = false;
+  draft.value = emptyProfile();
+  profiles.select(id);
+  fieldErrors.value = {};
+  editorDirty.value = false;
+  void router.replace({ name: "profiles", query: { id } });
 }
 
 function confirmDiscard(): void {
-  discardOpen.value = false
-  editorDirty.value = false
+  discardOpen.value = false;
+  editorDirty.value = false;
   if (pendingCreate.value) {
-    pendingCreate.value = false
-    startCreate()
-    return
+    pendingCreate.value = false;
+    startCreate();
+    return;
   }
   if (pendingSelectId.value) {
-    const id = pendingSelectId.value
-    pendingSelectId.value = null
-    selectNow(id)
+    const id = pendingSelectId.value;
+    pendingSelectId.value = null;
+    selectNow(id);
   }
 }
 
 function cancelDiscard(): void {
-  discardOpen.value = false
-  pendingSelectId.value = null
-  pendingCreate.value = false
+  discardOpen.value = false;
+  pendingSelectId.value = null;
+  pendingCreate.value = false;
 }
 
 function onDirty(value: boolean): void {
-  editorDirty.value = value
+  editorDirty.value = value;
 }
 
 async function save(profile: Profile): Promise<void> {
-  if (saving.value) return
-  saving.value = true
-  fieldErrors.value = {}
+  if (saving.value) return;
+  saving.value = true;
+  fieldErrors.value = {};
   try {
-    const result = await profiles.save(profile)
+    const result = await profiles.save(profile);
     if (result.result.ok) {
-      creating.value = false
-      draft.value = emptyProfile()
-      app.toast('success', '已保存连接', result.profile.name)
-      revision.value++
-      editorDirty.value = false
-      await router.replace({ name: 'profiles', query: { id: result.profile.id } })
-      if (result.pendingRestart) app.toast('warn', '配置已保存', '重启该连接后生效')
+      creating.value = false;
+      draft.value = emptyProfile();
+      app.toast("success", "已保存连接", result.profile.name);
+      revision.value++;
+      editorDirty.value = false;
+      await router.replace({
+        name: "profiles",
+        query: { id: result.profile.id },
+      });
+      if (result.pendingRestart)
+        app.toast("warn", "配置已保存", "重启该连接后生效");
     } else {
-      fieldErrors.value = result.result.fieldErrors ?? {}
-      app.toast('error', '保存失败', result.result.message)
+      fieldErrors.value = result.result.fieldErrors ?? {};
+      app.toast("error", "保存失败", result.result.message);
     }
   } catch (err) {
-    app.toast('error', '保存失败', errorMessage(err))
+    app.toast("error", "保存失败", errorMessage(err));
   } finally {
-    saving.value = false
+    saving.value = false;
   }
 }
 
 async function duplicate(): Promise<void> {
-  const source = profiles.selected
-  if (!source) return
+  const source = profiles.selected;
+  if (!source) return;
   try {
-    const result = await profiles.duplicate(source.id)
+    const result = await profiles.duplicate(source.id);
     if (result.result.ok) {
-      app.toast('success', '已复制连接', result.profile.name)
-      selectNow(result.profile.id)
+      app.toast("success", "已复制连接", result.profile.name);
+      selectNow(result.profile.id);
     } else {
-      app.toast('error', '复制失败', result.result.message)
+      app.toast("error", "复制失败", result.result.message);
     }
   } catch (err) {
-    app.toast('error', '复制失败', errorMessage(err))
+    app.toast("error", "复制失败", errorMessage(err));
   }
 }
 
 function askDelete(): void {
-  if (profiles.selected) deleteTarget.value = profiles.selected
+  if (profiles.selected) deleteTarget.value = profiles.selected;
 }
 
 async function confirmDelete(): Promise<void> {
-  if (!deleteTarget.value) return
-  const target = deleteTarget.value
-  deleteTarget.value = null
+  if (!deleteTarget.value) return;
+  const target = deleteTarget.value;
+  deleteTarget.value = null;
   try {
-    const result = await profiles.deleteProfile(target.id)
+    const result = await profiles.deleteProfile(target.id);
     if (result.ok) {
-      app.toast('success', '已删除连接', target.name)
-      editorDirty.value = false
-      const next = profiles.items[0]
-      if (next) selectNow(next.id)
+      app.toast("success", "已删除连接", target.name);
+      editorDirty.value = false;
+      const next = profiles.items[0];
+      if (next) selectNow(next.id);
       else {
-        creating.value = false
-        profiles.select('')
-        void router.replace({ name: 'profiles' })
+        creating.value = false;
+        profiles.select("");
+        void router.replace({ name: "profiles" });
       }
     } else {
-      app.toast('error', '删除失败', result.message)
+      app.toast("error", "删除失败", result.message);
     }
   } catch (err) {
-    app.toast('error', '删除失败', errorMessage(err))
+    app.toast("error", "删除失败", errorMessage(err));
   }
 }
 
 async function importFromFile(): Promise<void> {
   try {
-    const result = await profiles.importFromFile()
+    const result = await profiles.importFromFile();
     if (result.result.ok) {
-      app.toast('success', '已导入 ' + result.profiles.length + ' 个连接', result.result.warnings?.join('；'))
-      if (result.profiles[0]) selectNow(result.profiles[0].id)
+      app.toast(
+        "success",
+        "已导入 " + result.profiles.length + " 个连接",
+        result.result.warnings?.join("；"),
+      );
+      if (result.profiles[0]) requestSelect(result.profiles[0].id);
     } else {
-      app.toast('error', '导入失败', result.result.message)
+      app.toast("error", "导入失败", result.result.message);
     }
   } catch (err) {
-    app.toast('error', '导入失败', errorMessage(err))
+    app.toast("error", "导入失败", errorMessage(err));
   }
 }
 
 async function start(): Promise<void> {
-  if (!profiles.selected) return
-  const result = await backend.startProfile(profiles.selected.id)
-  if (!result.ok) app.toast('error', '启动失败', result.message)
+  if (!profiles.selected) return;
+  const result = await backend.startProfile(profiles.selected.id);
+  if (!result.ok) app.toast("error", "启动失败", result.message);
 }
 
 async function stop(): Promise<void> {
-  if (!profiles.selected) return
-  const result = await backend.stopProfile(profiles.selected.id)
-  if (!result.ok) app.toast('error', '停止失败', result.message)
+  if (!profiles.selected) return;
+  const result = await backend.stopProfile(profiles.selected.id);
+  if (!result.ok) app.toast("error", "停止失败", result.message);
 }
 
 async function restart(): Promise<void> {
-  if (!profiles.selected) return
-  const result = await backend.restartProfile(profiles.selected.id)
-  if (!result.ok) app.toast('error', '重启失败', result.message)
+  if (!profiles.selected) return;
+  const result = await backend.restartProfile(profiles.selected.id);
+  if (!result.ok) app.toast("error", "重启失败", result.message);
 }
 
 async function exportConfig(): Promise<void> {
-  if (!profiles.selected) return
+  if (!profiles.selected) return;
   try {
-    const result = await backend.exportConfig(profiles.selected.id)
-    if (result.result.ok) app.toast('success', '配置已导出', result.value)
-    else app.toast('info', '导出', result.result.message)
+    const result = await backend.exportConfig(profiles.selected.id);
+    if (result.result.ok)
+      app.toast(
+        "success",
+        "配置已导出",
+        [result.value, ...(result.result.warnings ?? [])]
+          .filter(Boolean)
+          .join("；"),
+      );
+    else app.toast("info", "导出", result.result.message);
   } catch (err) {
-    app.toast('error', '导出失败', errorMessage(err))
+    app.toast("error", "导出失败", errorMessage(err));
   }
 }
 
-function importDone(): void {
-  const first = profiles.items[profiles.items.length - 1]
-  if (first) selectNow(first.id)
+function importDone(id: string): void {
+  quickImport.value = false;
+  if (!id) return;
+  if (editorDirty.value) requestSelect(id);
+  else selectNow(id);
 }
 
 function statusDot(id: string): string {
-  const runtime = runtimes.get(id)
-  if (runtime.state === 'online') return 'dot-online'
-  if (runtime.state === 'error') return 'dot-error'
-  if (activeState(runtime.state)) return 'dot-warn'
-  return ''
+  const runtime = runtimes.get(id);
+  if (runtime.state === "online") return "dot-online";
+  if (runtime.state === "error") return "dot-error";
+  if (activeState(runtime.state)) return "dot-warn";
+  return "";
 }
 
 onMounted(() => {
-  const id = typeof route.query.id === 'string' ? route.query.id : ''
-  const isNew = route.query.new === '1'
+  const id = typeof route.query.id === "string" ? route.query.id : "";
+  const isNew = route.query.new === "1";
   if (isNew) {
-    startCreate()
-    return
+    startCreate();
+    return;
   }
   if (id) {
-    const found = profiles.items.find((p) => p.id === id)
+    const found = profiles.items.find((p) => p.id === id);
     if (found) {
-      profiles.select(id)
-      return
+      profiles.select(id);
+      return;
     }
   }
   if (!profiles.selectedId && profiles.items[0]) {
-    profiles.select(profiles.items[0].id)
+    profiles.select(profiles.items[0].id);
   }
-})
+});
 
 watch(
   () => profiles.items.length,
   (length) => {
     if (!length) {
-      creating.value = false
-      profiles.select('')
+      quickImport.value = false;
+      creating.value = false;
+      profiles.select("");
     }
   },
-)
+);
 </script>
 
 <template>
   <div class="page profiles-page">
     <header class="page-header">
       <div>
-        <div class="kicker">profiles</div>
         <h1 class="page-title">连接档案</h1>
-        <p class="page-subtitle">每个档案对应一个独立的 npc 进程和配置文件，可同时运行多个。</p>
+        <p class="page-subtitle">
+          每个档案对应一个独立的 npc 进程和配置文件，可同时运行多个。
+        </p>
       </div>
       <div class="page-actions">
-        <button class="btn btn-ghost" type="button" @click="importFromFile">
+        <button
+          class="btn btn-ghost"
+          type="button"
+          :disabled="profiles.importCommitInFlight"
+          @click="importFromFile"
+        >
           <FileJson :size="14" /> 导入文件
         </button>
-        <button class="btn btn-secondary" type="button" @click="importOpen = true">
+        <button
+          v-if="profiles.items.length"
+          class="btn btn-secondary"
+          type="button"
+          :disabled="profiles.importCommitInFlight"
+          :aria-expanded="quickImport"
+          @click="quickImport = !quickImport"
+        >
           <ScanLine :size="14" /> 导入命令
         </button>
-        <button class="btn btn-primary" type="button" @click="requestCreate">
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="profiles.importCommitInFlight"
+          @click="requestCreate"
+        >
           <Plus :size="14" /> 新建连接
         </button>
       </div>
@@ -309,22 +352,63 @@ watch(
       <router-link to="/settings" class="banner-link">去设置</router-link>
     </div>
 
-    <div class="profiles-layout">
+    <section
+      v-show="quickImport || firstProfile"
+      class="panel"
+      :class="firstProfile ? 'first-profile' : 'quick-import-panel'"
+      aria-label="命令导入"
+    >
+      <aside v-if="firstProfile" class="first-profile-aside">
+        <div class="first-profile-aside-head">
+          <strong>全部连接</strong><span>0</span>
+        </div>
+        <label class="search-box first-search"
+          ><Search :size="14" /><input
+            class="search-input"
+            placeholder="等待第一个连接"
+            disabled
+            aria-label="搜索连接"
+        /></label>
+        <div class="first-profile-aside-note">
+          每条连接各自保存配置、运行状态和日志。
+        </div>
+      </aside>
+      <div :class="{ 'first-profile-editor': firstProfile }">
+        <div v-if="firstProfile" class="first-profile-heading">
+          <div>
+            <h2>添加第一个连接</h2>
+            <p>从命令导入，或手动填写连接参数。</p>
+          </div>
+          <button
+            class="btn btn-secondary"
+            type="button"
+            :disabled="profiles.importCommitInFlight"
+            @click="requestCreate"
+          >
+            <Plus :size="14" /> 手动新建
+          </button>
+        </div>
+        <CommandImport @imported="importDone" />
+      </div>
+    </section>
+
+    <div v-if="profiles.items.length || creating" class="profiles-layout">
       <aside class="list-panel panel">
         <div class="list-head">
           <div class="search-box">
             <Search :size="14" />
-            <input v-model="profiles.search" class="search-input" placeholder="搜索名称或地址" aria-label="搜索连接" />
+            <input
+              v-model="profiles.search"
+              class="search-input"
+              placeholder="搜索名称或地址"
+              aria-label="搜索连接"
+            />
           </div>
           <span class="list-count mono">{{ profiles.filtered.length }}</span>
         </div>
 
         <div class="profile-list">
-          <button
-            v-if="creating"
-            class="list-item active"
-            type="button"
-          >
+          <button v-if="creating" class="list-item active" type="button">
             <span class="dot dot-warn" />
             <span class="list-copy">
               <span class="list-name">新建连接</span>
@@ -343,23 +427,35 @@ watch(
           >
             <span class="dot" :class="statusDot(profile.id)" />
             <span class="list-copy">
-              <span class="list-name">{{ profile.name || '未命名连接' }}</span>
+              <span class="list-name">{{ profile.name || "未命名连接" }}</span>
               <span class="list-server mono">{{ profile.server }}</span>
             </span>
-            <StatusBadge :state="runtimes.get(profile.id).state" :show-dot="false" compact />
+            <StatusBadge
+              :state="runtimes.get(profile.id).state"
+              :show-dot="false"
+              compact
+            />
           </button>
 
-          <div v-if="!profiles.filtered.length && profiles.items.length" class="list-empty">
+          <div
+            v-if="!profiles.filtered.length && profiles.items.length"
+            class="list-empty"
+          >
             没有匹配的连接
-          </div>
-          <div v-if="!profiles.items.length && !creating" class="list-empty">
-            还没有连接档案
           </div>
         </div>
 
         <div class="list-foot">
-          <span class="hint">{{ runtimes.onlineCount }} 在线 / {{ profiles.items.length }} 档案</span>
-          <button class="btn btn-ghost btn-sm btn-icon" type="button" aria-label="新建连接" @click="requestCreate">
+          <span class="hint"
+            >{{ runtimes.onlineCount }} 在线 /
+            {{ profiles.items.length }} 档案</span
+          >
+          <button
+            class="btn btn-ghost btn-sm btn-icon"
+            type="button"
+            aria-label="新建连接"
+            @click="requestCreate"
+          >
             <Plus :size="14" />
           </button>
         </div>
@@ -391,16 +487,18 @@ watch(
           description="从左侧选择已保存的连接，或新建一个档案开始。"
         >
           <template #icon><Cable :size="21" /></template>
-          <template #actions>
-            <button class="btn btn-primary btn-sm" type="button" @click="requestCreate">
+          <template #actions
+            ><button
+              class="btn btn-primary btn-sm"
+              type="button"
+              @click="requestCreate"
+            >
               <Plus :size="14" /> 新建连接
-            </button>
-          </template>
+            </button></template
+          >
         </EmptyState>
       </section>
     </div>
-
-    <ImportCommandDialog :open="importOpen" @close="importOpen = false" @imported="importDone" />
 
     <ModalDialog
       :open="discardOpen"
@@ -411,8 +509,12 @@ watch(
     >
       <p class="muted small">继续操作会丢失这些修改。</p>
       <template #footer>
-        <button class="btn btn-ghost" type="button" @click="cancelDiscard">继续编辑</button>
-        <button class="btn btn-danger" type="button" @click="confirmDiscard">放弃更改</button>
+        <button class="btn btn-ghost" type="button" @click="cancelDiscard">
+          继续编辑
+        </button>
+        <button class="btn btn-danger" type="button" @click="confirmDiscard">
+          放弃更改
+        </button>
       </template>
     </ModalDialog>
 
@@ -425,11 +527,21 @@ watch(
     >
       <div class="delete-warning">
         <Trash2 :size="18" />
-        <p>将删除该档案的本地配置与生成文件。服务端的客户端记录不会自动删除。</p>
+        <p>
+          将删除该档案的本地配置与生成文件。服务端的客户端记录不会自动删除。
+        </p>
       </div>
       <template #footer>
-        <button class="btn btn-ghost" type="button" @click="deleteTarget = null">取消</button>
-        <button class="btn btn-danger" type="button" @click="confirmDelete">删除</button>
+        <button
+          class="btn btn-ghost"
+          type="button"
+          @click="deleteTarget = null"
+        >
+          取消
+        </button>
+        <button class="btn btn-danger" type="button" @click="confirmDelete">
+          删除
+        </button>
       </template>
     </ModalDialog>
   </div>
@@ -443,17 +555,81 @@ watch(
   min-height: 100vh;
 }
 
+.quick-import-panel {
+  padding: 22px 24px;
+  margin-bottom: 16px;
+}
+.first-profile {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: calc(100vh - 168px);
+  overflow: hidden;
+}
+.first-profile-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  background: var(--bg-soft);
+  border-right: 1px solid var(--border);
+}
+.first-profile-aside-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.first-profile-aside-head span {
+  color: var(--text-3);
+  font-weight: 400;
+}
+.first-search {
+  opacity: 0.65;
+}
+.first-profile-aside-note {
+  margin-top: auto;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.7;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-soft);
+}
+.first-profile-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  padding: 26px clamp(18px, 3vw, 40px);
+}
+.first-profile-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.first-profile-heading h2 {
+  font-size: 20px;
+  font-weight: 650;
+}
+.first-profile-heading p {
+  color: var(--text-2);
+  margin-top: 5px;
+  font-size: 13px;
+}
+
 .inline-banner {
   display: flex;
   align-items: center;
   gap: 9px;
   padding: 9px 12px;
   margin-bottom: 14px;
-  border: 1px solid rgba(240, 180, 90, 0.22);
+  border: 1px solid var(--warn-border);
   border-radius: var(--radius-sm);
   background: var(--warn-soft);
   color: var(--warn);
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .inline-banner span {
@@ -520,7 +696,7 @@ watch(
 
 .list-count {
   color: var(--text-4);
-  font-size: 10.5px;
+  font-size: 12px;
   min-width: 20px;
   text-align: right;
 }
@@ -555,8 +731,8 @@ watch(
 }
 
 .list-item.active {
-  background: var(--surface-3);
-  border-color: var(--border);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
 }
 
 .list-item > .dot {
@@ -574,7 +750,7 @@ watch(
 }
 
 .list-name {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -582,16 +758,16 @@ watch(
 }
 
 .list-server {
-  color: var(--text-3);
-  font-size: 10px;
+  color: var(--text-2);
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .list-item :deep(.status) {
-  font-size: 9.5px;
-  height: 19px;
+  font-size: 12px;
+  height: 22px;
   padding: 0 6px;
   border: 0;
   background: transparent;
@@ -602,7 +778,7 @@ watch(
   padding: 36px 10px;
   text-align: center;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .list-foot {
@@ -653,6 +829,22 @@ watch(
 
   .editor-panel {
     max-height: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .first-profile {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+  .first-profile-aside {
+    display: none;
+  }
+  .first-profile-editor {
+    padding: 18px;
+  }
+  .quick-import-panel {
+    padding: 18px;
   }
 }
 </style>

@@ -25,11 +25,13 @@ const (
 
 // Profile is one npc connection profile. Every profile owns one npc process.
 type Profile struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Server   string `json:"server"`
-	VKey     string `json:"vkey"`
-	ConnType string `json:"connType"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Server      string `json:"server"`
+	VKey        string `json:"vkey"`
+	ConnType    string `json:"connType"`
+	AdmitKey    string `json:"admitKey,omitempty"`
+	Subprotocol string `json:"subprotocol,omitempty"`
 
 	LocalIP           string `json:"localIp,omitempty"`
 	ProxyURL          string `json:"proxyUrl,omitempty"`
@@ -90,7 +92,7 @@ type Settings struct {
 func DefaultSettings() Settings {
 	return Settings{
 		AutoCheckUpdates: true,
-		Theme:            "dark",
+		Theme:            "system",
 		Locale:           "zh-CN",
 		DefaultLogLevel:  "info",
 		MaxLogLines:      5000,

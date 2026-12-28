@@ -20,265 +20,342 @@ import type {
   UpdateInfo,
   UpdateStateInfo,
   UpdateStateResult,
-} from './types'
-import { clone } from './types'
-import { mockEmit } from './mockBus'
+} from "./types";
+import { clone, emptyProfile } from "./types";
+import { mockEmit } from "./mockBus";
 
-const now = Date.now()
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-const ok = (warnings: string[] = []): OperationResult => ({ ok: true, warnings })
-const fail = (message: string, code = 'mock'): OperationResult => ({ ok: false, code, message })
+const now = Date.now();
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+const ok = (warnings: string[] = []): OperationResult => ({
+  ok: true,
+  warnings,
+});
+const fail = (message: string, code = "mock"): OperationResult => ({
+  ok: false,
+  code,
+  message,
+});
 
-function id(prefix = 'demo'): string {
-  return prefix + '-' + Math.random().toString(36).slice(2, 8)
+function id(prefix = "demo"): string {
+  return prefix + "-" + Math.random().toString(36).slice(2, 8);
 }
 
 const profiles: Profile[] = [
   {
-    id: 'demo-hq',
-    name: '公司跳板',
-    server: 'nps.example.com:8024',
-    vkey: '8f3c2a91d7e04b5c',
-    connType: 'tls',
-    dnsServer: '8.8.8.8',
+    id: "demo-hq",
+    name: "公司跳板",
+    server: "nps.example.com:8024",
+    vkey: "8f3c2a91d7e04b5c",
+    connType: "tls",
+    dnsServer: "8.8.8.8",
     ntpInterval: 5,
     autoReconnection: true,
     disconnectTimeout: 30,
     autoStart: true,
-    logLevel: 'info',
-    remark: '办公区出口',
+    logLevel: "info",
+    remark: "办公区出口",
     createdAt: now - 86400000 * 12,
     updatedAt: now - 3600000,
   },
   {
-    id: 'demo-home',
-    name: '家庭 NAS',
-    server: 'home.example.net:8024',
-    vkey: 'a1b2c3d4e5f60718',
-    connType: 'ws',
-    dnsServer: '8.8.8.8',
+    id: "demo-home",
+    name: "家庭 NAS",
+    server: "home.example.net:8024",
+    vkey: "a1b2c3d4e5f60718",
+    connType: "ws",
+    dnsServer: "8.8.8.8",
     ntpInterval: 5,
     autoReconnection: true,
     disconnectTimeout: 30,
-    logLevel: 'info',
-    remark: '群晖 DSM 反向代理',
+    logLevel: "info",
+    remark: "群晖 DSM 反向代理",
     createdAt: now - 86400000 * 5,
     updatedAt: now - 7200000,
   },
   {
-    id: 'demo-lab',
-    name: '测试环境',
-    server: 'lab.example.org:9100',
-    vkey: '9988776655443322',
-    connType: 'kcp',
-    dnsServer: '1.1.1.1',
+    id: "demo-lab",
+    name: "测试环境",
+    server: "lab.example.org:9100",
+    vkey: "9988776655443322",
+    connType: "kcp",
+    dnsServer: "1.1.1.1",
     ntpInterval: 5,
     autoReconnection: true,
     disconnectTimeout: 15,
-    logLevel: 'debug',
+    logLevel: "debug",
     createdAt: now - 86400000 * 2,
     updatedAt: now - 1800000,
   },
-]
+];
 
 const runtimes: Record<string, RuntimeInfo> = {
-  'demo-hq': {
-    profileId: 'demo-hq',
-    state: 'online',
+  "demo-hq": {
+    profileId: "demo-hq",
+    state: "online",
     pid: 4821,
     startedAt: now - 754000,
     onlineSince: now - 748000,
     lastLogAt: now - 12000,
     reconnects: 1,
-    binaryVersion: '0.34.10',
+    binaryVersion: "0.34.10",
     pendingRestart: false,
   },
-  'demo-home': {
-    profileId: 'demo-home',
-    state: 'stopped',
+  "demo-home": {
+    profileId: "demo-home",
+    state: "stopped",
     reconnects: 0,
     pendingRestart: false,
   },
-  'demo-lab': {
-    profileId: 'demo-lab',
-    state: 'error',
+  "demo-lab": {
+    profileId: "demo-lab",
+    state: "error",
     reconnects: 3,
-    lastError: 'Failed to connect: dial tcp 10.0.0.9:9100: i/o timeout',
+    lastError: "Failed to connect: dial tcp 10.0.0.9:9100: i/o timeout",
     pendingRestart: true,
   },
-}
+};
 
 const logs: Record<string, LogEntry[]> = {
-  'demo-hq': [
-    logEntry('demo-hq', 'info', 'Loading configuration file /Users/demo/Library/Application Support/npc-gui/profiles/demo-hq/npc.conf successfully'),
-    logEntry('demo-hq', 'info', 'the version of client is 0.34.10, the core version of client is 0.34.0'),
-    logEntry('demo-hq', 'info', 'Successful connection with server nps.example.com:8024'),
-    logEntry('demo-hq', 'info', 'web access login username:user password:demo'),
-    logEntry('demo-hq', 'info', 'P2P local port 2000: punched public path public.example.com:39012 -> 10.0.0.12:2000'),
-    logEntry('demo-hq', 'warn', 'P2P direct path unavailable, falling back to secret relay'),
-    logEntry('demo-hq', 'info', 'tunnel ready: 4 hosts, 2 tasks'),
+  "demo-hq": [
+    logEntry(
+      "demo-hq",
+      "info",
+      "Loading configuration file /Users/demo/Library/Application Support/npc-gui/profiles/demo-hq/npc.conf successfully",
+    ),
+    logEntry(
+      "demo-hq",
+      "info",
+      "the version of client is 0.34.10, the core version of client is 0.34.0",
+    ),
+    logEntry(
+      "demo-hq",
+      "info",
+      "Successful connection with server nps.example.com:8024",
+    ),
+    logEntry("demo-hq", "info", "web access login username:user password:demo"),
+    logEntry(
+      "demo-hq",
+      "info",
+      "P2P local port 2000: punched public path public.example.com:39012 -> 10.0.0.12:2000",
+    ),
+    logEntry(
+      "demo-hq",
+      "warn",
+      "P2P direct path unavailable, falling back to secret relay",
+    ),
+    logEntry("demo-hq", "info", "tunnel ready: 4 hosts, 2 tasks"),
   ],
-  'demo-home': [
-    logEntry('demo-home', 'info', 'Client closed!'),
+  "demo-home": [logEntry("demo-home", "info", "Client closed!")],
+  "demo-lab": [
+    logEntry(
+      "demo-lab",
+      "info",
+      "Start server: lab.example.org:9100 vkey: 9988**** type: kcp",
+    ),
+    logEntry(
+      "demo-lab",
+      "error",
+      "Failed to connect: dial tcp 10.0.0.9:9100: i/o timeout",
+    ),
+    logEntry(
+      "demo-lab",
+      "warn",
+      "The connection server failed and will be reconnected in five seconds.",
+    ),
+    logEntry(
+      "demo-lab",
+      "error",
+      "The connection server failed and will be reconnected in five seconds, error dial tcp 10.0.0.9:9100: i/o timeout",
+    ),
   ],
-  'demo-lab': [
-    logEntry('demo-lab', 'info', 'Start server: lab.example.org:9100 vkey: 9988**** type: kcp'),
-    logEntry('demo-lab', 'error', 'Failed to connect: dial tcp 10.0.0.9:9100: i/o timeout'),
-    logEntry('demo-lab', 'warn', 'The connection server failed and will be reconnected in five seconds.'),
-    logEntry('demo-lab', 'error', 'The connection server failed and will be reconnected in five seconds, error dial tcp 10.0.0.9:9100: i/o timeout'),
-  ],
-}
+};
 
 for (const list of Object.values(logs)) {
   list.forEach((entry, index) => {
-    entry.seq = index + 1
-  })
+    entry.seq = index + 1;
+  });
 }
 
-let seq = Object.fromEntries(Object.entries(logs).map(([k, v]) => [k, v.length])) as Record<string, number>
+let seq = Object.fromEntries(
+  Object.entries(logs).map(([k, v]) => [k, v.length]),
+) as Record<string, number>;
 
-function logEntry(profileId: string, level: string, text: string, timestamp = Date.now()): LogEntry {
-  return { seq: 0, profileId, time: timestamp, level, text }
+function logEntry(
+  profileId: string,
+  level: string,
+  text: string,
+  timestamp = Date.now(),
+): LogEntry {
+  return { seq: 0, profileId, time: timestamp, level, text };
 }
 
 function nextEntry(profileId: string, level: string, text: string): LogEntry {
-  seq[profileId] = (seq[profileId] ?? 0) + 1
-  return { seq: seq[profileId], profileId, time: Date.now(), level, text }
+  seq[profileId] = (seq[profileId] ?? 0) + 1;
+  return { seq: seq[profileId], profileId, time: Date.now(), level, text };
 }
 
-const timers = new Map<string, number>()
+const timers = new Map<string, number>();
 
 function emitState(profileId: string): void {
-  const runtime = runtimes[profileId]
-  if (runtime) mockEmit('runtime:state', clone(runtime))
+  const runtime = runtimes[profileId];
+  if (runtime) mockEmit("runtime:state", clone(runtime));
 }
 
 function emitLog(profileId: string, level: string, text: string): void {
-  const entry = nextEntry(profileId, level, text)
-  const list = logs[profileId] ?? []
-  list.push(entry)
-  if (list.length > 5000) list.splice(0, list.length - 5000)
-  logs[profileId] = list
-  const page: LogPage = { profileId, entries: [entry], lastSeq: entry.seq, truncated: false }
-  mockEmit('runtime:logs', page)
+  const entry = nextEntry(profileId, level, text);
+  const list = logs[profileId] ?? [];
+  list.push(entry);
+  if (list.length > 5000) list.splice(0, list.length - 5000);
+  logs[profileId] = list;
+  const page: LogPage = {
+    profileId,
+    entries: [entry],
+    lastSeq: entry.seq,
+    truncated: false,
+  };
+  mockEmit("runtime:logs", page);
 }
 
 function setState(profileId: string, patch: Partial<RuntimeInfo>): void {
-  const base = runtimes[profileId] ?? { profileId, state: 'stopped', reconnects: 0, pendingRestart: false }
-  runtimes[profileId] = { ...base, ...patch }
-  emitState(profileId)
+  const base = runtimes[profileId] ?? {
+    profileId,
+    state: "stopped",
+    reconnects: 0,
+    pendingRestart: false,
+  };
+  runtimes[profileId] = { ...base, ...patch };
+  emitState(profileId);
 }
 
 function startTimer(profileId: string): void {
-  clearTimer(profileId)
+  clearTimer(profileId);
   const timer = window.setInterval(() => {
-    const runtime = runtimes[profileId]
-    if (!runtime || runtime.state !== 'online') return
+    const runtime = runtimes[profileId];
+    if (!runtime || runtime.state !== "online") return;
     const messages = [
-      'bridge ping ok',
-      'P2P path healthy, fallback not required',
-      'tunnel keepalive acknowledged',
-      'received 1.2 KiB on tunnel',
-    ]
-    emitLog(profileId, 'debug', messages[Math.floor(Math.random() * messages.length)])
-  }, 9000)
-  timers.set(profileId, timer)
+      "bridge ping ok",
+      "P2P path healthy, fallback not required",
+      "tunnel keepalive acknowledged",
+      "received 1.2 KiB on tunnel",
+    ];
+    emitLog(
+      profileId,
+      "debug",
+      messages[Math.floor(Math.random() * messages.length)],
+    );
+  }, 9000);
+  timers.set(profileId, timer);
 }
 
 function clearTimer(profileId: string): void {
-  const timer = timers.get(profileId)
+  const timer = timers.get(profileId);
   if (timer) {
-    window.clearInterval(timer)
-    timers.delete(profileId)
+    window.clearInterval(timer);
+    timers.delete(profileId);
   }
 }
 
 async function startProfile(idValue: string): Promise<OperationResult> {
-  const profile = profiles.find((p) => p.id === idValue)
-  if (!profile) return fail('档案不存在')
-  const runtime = runtimes[idValue]
-  if (runtime && ['starting', 'running', 'online', 'reconnecting', 'stopping'].includes(runtime.state)) {
-    return fail('该档案已经在运行', 'already_running')
+  const profile = profiles.find((p) => p.id === idValue);
+  if (!profile) return fail("档案不存在");
+  const runtime = runtimes[idValue];
+  if (
+    runtime &&
+    ["starting", "running", "online", "reconnecting", "stopping"].includes(
+      runtime.state,
+    )
+  ) {
+    return fail("该档案已经在运行", "already_running");
   }
   setState(idValue, {
-    state: 'starting',
+    state: "starting",
     pid: Math.floor(4000 + Math.random() * 2000),
     startedAt: Date.now(),
-    lastError: '',
+    lastError: "",
     pendingRestart: false,
-  })
-  emitLog(idValue, 'info', 'Start server: ' + profile.server + ' type: ' + profile.connType)
-  emitLog(idValue, 'info', 'Loading configuration file npc.conf successfully')
-  const pid = runtimes[idValue]?.pid
+  });
+  emitLog(
+    idValue,
+    "info",
+    "Start server: " + profile.server + " type: " + profile.connType,
+  );
+  emitLog(idValue, "info", "Loading configuration file npc.conf successfully");
+  const pid = runtimes[idValue]?.pid;
   window.setTimeout(() => {
-    if (runtimes[idValue]?.state !== 'starting') return
-    setState(idValue, { state: 'running', pid, onlineSince: 0 })
-    emitLog(idValue, 'info', 'connecting to bridge ...')
-  }, 500)
+    if (runtimes[idValue]?.state !== "starting") return;
+    setState(idValue, { state: "running", pid, onlineSince: 0 });
+    emitLog(idValue, "info", "connecting to bridge ...");
+  }, 500);
   window.setTimeout(() => {
-    if (runtimes[idValue]?.state !== 'running') return
-    setState(idValue, { state: 'online', onlineSince: Date.now() })
-    emitLog(idValue, 'info', 'Successful connection with server ' + profile.server)
-    emitLog(idValue, 'info', 'web access login username:user password:demo')
-    startTimer(idValue)
-  }, 1300)
-  return ok()
+    if (runtimes[idValue]?.state !== "running") return;
+    setState(idValue, { state: "online", onlineSince: Date.now() });
+    emitLog(
+      idValue,
+      "info",
+      "Successful connection with server " + profile.server,
+    );
+    emitLog(idValue, "info", "web access login username:user password:demo");
+    startTimer(idValue);
+  }, 1300);
+  return ok();
 }
 
 async function stopProfile(idValue: string): Promise<OperationResult> {
-  const runtime = runtimes[idValue]
-  if (!runtime || runtime.state === 'stopped') return ok()
-  clearTimer(idValue)
-  setState(idValue, { state: 'stopping' })
-  emitLog(idValue, 'info', 'Client closed!')
-  await sleep(300)
+  const runtime = runtimes[idValue];
+  if (!runtime || runtime.state === "stopped") return ok();
+  clearTimer(idValue);
+  setState(idValue, { state: "stopping" });
+  emitLog(idValue, "info", "Client closed!");
+  await sleep(300);
   setState(idValue, {
-    state: 'stopped',
+    state: "stopped",
     pid: 0,
     startedAt: 0,
     onlineSince: 0,
-    lastError: '',
+    lastError: "",
     pendingRestart: false,
-  })
-  return ok()
+  });
+  return ok();
 }
 
 let binary: BinaryInfo = {
-  path: '/usr/local/bin/npc',
-  version: '0.34.10',
-  coreVersion: '0.34.0',
-  source: 'PATH',
-  sha256: 'b640c2a499a78ab106ba361e068391566ad2b5f8cb4dba009a8a8697171a8311',
+  path: "/usr/local/bin/npc",
+  version: "0.34.10",
+  coreVersion: "0.34.0",
+  source: "PATH",
+  sha256: "b640c2a499a78ab106ba361e068391566ad2b5f8cb4dba009a8a8697171a8311",
   managed: false,
-}
+};
 
 const updateInfo: UpdateInfo = {
-  version: '0.2.0',
-  tag: 'v0.2.0',
-  name: 'NPC 客户端 v0.2.0',
+  version: "0.2.0",
+  tag: "v0.2.0",
+  name: "NPC 客户端 v0.2.0",
   notes:
-    '新增\n- 客户端自我更新与失败回滚\n- 日志搜索与导出\n- 更稳定的进程退出处理\n\n修复\n- 修复 macOS 应用包内二进制路径识别\n- 修复多档案同时停止时的状态错乱',
-  releaseUrl: 'https://github.com/example/npc-gui/releases/tag/v0.2.0',
-  assetName: 'npc-gui_0.2.0_darwin_arm64.app.zip',
+    "新增\n- 客户端自我更新与失败回滚\n- 日志搜索与导出\n- 更稳定的进程退出处理\n\n修复\n- 修复 macOS 应用包内二进制路径识别\n- 修复多档案同时停止时的状态错乱",
+  releaseUrl: "https://github.com/example/npc-gui/releases/tag/v0.2.0",
+  assetName: "npc-gui_0.2.0_darwin_arm64.app.zip",
   assetSize: 18_700_000,
-  downloadUrl: 'https://github.com/example/npc-gui/releases/download/v0.2.0/npc-gui_0.2.0_darwin_arm64.app.zip',
-  sha256: '7d3f0c4b2f0f3d9a6e2a5b1c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e',
+  downloadUrl:
+    "https://github.com/example/npc-gui/releases/download/v0.2.0/npc-gui_0.2.0_darwin_arm64.app.zip",
+  sha256: "7d3f0c4b2f0f3d9a6e2a5b1c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e",
   publishedAt: now - 3600000 * 7,
-}
+};
 
 let updateState: UpdateStateInfo = {
-  state: 'available',
-  currentVersion: '0.1.0',
+  state: "available",
+  currentVersion: "0.1.0",
   latest: updateInfo,
   checkedAt: now - 120000,
-}
+};
 
 const settings: Settings = {
   npcBinaryPath: binary.path,
   autoCheckUpdates: true,
-  theme: 'dark',
-  locale: 'zh-CN',
-  defaultLogLevel: 'info',
+  theme: "system",
+  locale: "zh-CN",
+  defaultLogLevel: "info",
   maxLogLines: 5000,
   confirmOnQuit: true,
   logToDisk: true,
@@ -286,19 +363,19 @@ const settings: Settings = {
   trayEnabled: true,
   minimizeToTray: true,
   notifications: true,
-}
+};
 
 const appInfo = {
-  productName: 'NPC 客户端',
-  version: '0.1.0',
-  commit: 'mock',
-  buildDate: '2026-10-31T08:00:00+08:00',
-  repo: 'example/npc-gui',
-  os: 'darwin',
-  arch: 'arm64',
+  productName: "NPC 客户端",
+  version: "0.1.0",
+  commit: "mock",
+  buildDate: "2026-10-31T08:00:00+08:00",
+  repo: "example/npc-gui",
+  os: "darwin",
+  arch: "arm64",
   updateEnabled: true,
-  dataDir: '/Users/demo/Library/Application Support/npc-gui',
-}
+  dataDir: "/Users/demo/Library/Application Support/npc-gui",
+};
 
 function bootstrap(): Bootstrap {
   return clone({
@@ -311,297 +388,574 @@ function bootstrap(): Bootstrap {
     update: updateState,
     warnings: [],
     firstRun: false,
-  })
+  });
 }
 
 function mockConfig(profile: Profile, reveal = false): string {
-  const vkey = reveal ? profile.vkey : '********'
+  const vkey = reveal ? profile.vkey : "********";
+  let server = reveal ? profile.server : profile.server.split("?")[0];
+  if (profile.connType === "auto" || profile.admitKey || profile.subprotocol) {
+    const query = new URLSearchParams();
+    if (profile.admitKey)
+      query.set("admit_key", reveal ? profile.admitKey : "********");
+    if (profile.subprotocol) query.set("subprotocol", profile.subprotocol);
+    server =
+      profile.connType +
+      "://" +
+      server +
+      (query.size ? "?" + query.toString() : "");
+  }
   return [
-    '# Generated by NPC GUI. Manual changes will be overwritten.',
-    '[common]',
-    'server_addr=' + profile.server,
-    'conn_type=' + profile.connType,
-    'vkey=' + vkey,
-    'dns_server=' + (profile.dnsServer || '8.8.8.8'),
-    'auto_reconnection=' + String(profile.autoReconnection),
-  ].join('\n')
+    "# Generated by NPC GUI. Manual changes will be overwritten.",
+    "[common]",
+    "server_addr=" + server,
+    "conn_type=" + profile.connType,
+    "vkey=" + vkey,
+    "dns_server=" + (profile.dnsServer || "8.8.8.8"),
+    "auto_reconnection=" + String(profile.autoReconnection),
+  ].join("\n");
+}
+
+function mockCommandProfile(values: Record<string, string>): Profile {
+  const profile = emptyProfile();
+  profile.createdAt = profile.updatedAt = 0;
+  profile.proxyUrl = values.proxy;
+  profile.localIp = values.local_ip;
+  profile.dnsServer = values.dns_server || profile.dnsServer;
+  profile.ntpServer = values.ntp_server;
+  profile.logLevel = values.log_level?.toLowerCase() || profile.logLevel;
+  for (const [flag, field] of [
+    ["proto_version", "protoVersion"],
+    ["ntp_interval", "ntpInterval"],
+    ["keepalive", "keepalive"],
+    ["disconnect_timeout", "disconnectTimeout"],
+  ] as const) {
+    if (!(flag in values)) continue;
+    const number = Number(values[flag]);
+    if (
+      !/^\d+$/.test(values[flag]) ||
+      !Number.isSafeInteger(number) ||
+      (flag === "proto_version" && number > 32)
+    )
+      throw new Error("参数无效：-" + flag);
+    profile[field] = number;
+  }
+  for (const [flag, field] of [
+    ["auto_reconnect", "autoReconnection"],
+    ["skip_verify", "skipTlsVerify"],
+    ["disable_p2p", "disableP2p"],
+  ] as const) {
+    if (!(flag in values)) continue;
+    if (!/^(1|0|t|f|true|false)$/i.test(values[flag]))
+      throw new Error("参数无效：-" + flag);
+    profile[field] = /^(1|t|true)$/i.test(values[flag]);
+  }
+  return profile;
 }
 
 function parseImport(raw: string): ImportPreview {
-  const tokens: string[] = []
-  let current = ''
-  let quote = ''
-  for (const ch of raw.replace(/，/g, ',').replace(/：/g, ':')) {
+  const tokens: string[] = [];
+  let current = "";
+  let quote = "";
+  for (const ch of raw.replace(/，/g, ",").replace(/：/g, ":")) {
     if (quote) {
-      if (ch === quote) quote = ''
-      else current += ch
+      if (ch === quote) quote = "";
+      else current += ch;
     } else if (ch === '"' || ch === "'") {
-      quote = ch
+      quote = ch;
     } else if (/\s/.test(ch)) {
       if (current) {
-        tokens.push(current)
-        current = ''
+        tokens.push(current);
+        current = "";
       }
     } else {
-      current += ch
+      current += ch;
     }
   }
-  if (current) tokens.push(current)
-  const values: Record<string, string> = {}
+  if (current) tokens.push(current);
+  const values: Record<string, string> = Object.create(null);
+  const launches: string[] = [];
+  if (/^npc:\/\//i.test(raw.trim())) launches.push(raw.trim());
+  else if (tokens.length === 1 && /^npc:\/\//i.test(tokens[0]))
+    launches.push(tokens[0]);
+  const docker = /^docker(?:\.exe)?$/i.test(tokens[0]) && tokens[1] === "run";
   for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i]
-    if (!token.startsWith('-')) continue
-    const clean = token.replace(/^-+/, '')
-    const eq = clean.indexOf('=')
-    if (eq > 0) {
-      values[clean.slice(0, eq)] = clean.slice(eq + 1)
-    } else if (i + 1 < tokens.length && !tokens[i + 1].startsWith('-')) {
-      values[clean.replace(/-/g, '_')] = tokens[++i]
+    const token = tokens[i];
+    if (!token.startsWith("-")) continue;
+    const clean = token.replace(/^-+/, "");
+    const eq = clean.indexOf("=");
+    const name = (eq < 0 ? clean : clean.slice(0, eq))
+      .replace(/-/g, "_")
+      .toLowerCase();
+    if (docker && name === "t" && !launches.length) continue;
+    let value = eq < 0 ? "" : clean.slice(eq + 1);
+    if (!value && tokens[i + 1] === "=" && tokens[i + 2]) {
+      value = tokens[i + 2];
+      i += 2;
+    } else if (!value && tokens[i + 1] && !tokens[i + 1].startsWith("-")) {
+      value = tokens[++i];
+    } else if (
+      eq < 0 &&
+      ["auto_reconnect", "skip_verify", "disable_p2p"].includes(name)
+    ) {
+      value = "true";
+    }
+    if (name === "launch") launches.push(value);
+    else values[name] = value;
+  }
+  let defaults: Profile;
+  try {
+    defaults = mockCommandProfile(values);
+  } catch (error) {
+    return {
+      candidates: [],
+      warnings: [],
+      errors: [error instanceof Error ? error.message : "命令参数无效"],
+    };
+  }
+  if (launches.length) {
+    try {
+      if (
+        ["server", "s", "vkey", "k", "type", "t"].some((name) => name in values)
+      )
+        throw new Error("请将 -launch 链接与旧版连接参数分开导入");
+      const candidates: ImportCandidate[] = [];
+      const warnings: string[] = [];
+      for (const launch of launches) {
+        if (new TextEncoder().encode(launch).length > 8192)
+          throw new Error("launch 链接超过允许长度");
+        if (/%(?![0-9a-f]{2})|[\r\n]/i.test(launch))
+          throw new Error("launch 链接格式无效");
+        const url = new URL(launch);
+        if (
+          url.protocol !== "npc:" ||
+          !url.username ||
+          url.password ||
+          !url.hostname ||
+          !url.port ||
+          Number(url.port) < 1 ||
+          Number(url.port) > 65535
+        ) {
+          throw new Error("launch 链接缺少 vkey 或 host:port");
+        }
+        const query = new Map<string, string[]>();
+        for (const [key, value] of url.searchParams.entries()) {
+          const normalized = key.toLowerCase().trim();
+          if (
+            !/^[a-z0-9_.-]+$/.test(normalized) ||
+            query.has(normalized) ||
+            /[\r\n]/.test(value)
+          )
+            throw new Error("launch 链接参数无效或重复");
+          query.set(normalized, [value]);
+        }
+        const getSingle = (key: string): string => {
+          const values = query.get(key) ?? [];
+          if (values.length > 1 || (values[0] && /[\r\n]/.test(values[0])))
+            throw new Error("launch 链接参数无效：" + key);
+          return values[0]?.trim() ?? "";
+        };
+        const type = (getSingle("type") || "auto").toLowerCase();
+        if (
+          ![
+            "auto",
+            "tcp",
+            "tls",
+            "kcp",
+            "quic",
+            "ws",
+            "wss",
+            "http",
+            "https",
+          ].includes(type)
+        )
+          throw new Error("launch 链接的连接方式不受支持");
+        const vkey = decodeURIComponent(url.username);
+        if (!vkey.trim()) throw new Error("launch 链接缺少 vkey");
+        const admitKey = getSingle("admit_key") || undefined;
+        const subprotocol = getSingle("subprotocol") || undefined;
+        if (admitKey && !["auto", "http", "https"].includes(type))
+          throw new Error("当前连接方式不支持准入密钥");
+        if (
+          subprotocol &&
+          !["auto", "http", "https", "ws", "wss"].includes(type)
+        )
+          throw new Error("当前连接方式不支持子协议");
+        if (
+          [vkey, admitKey, subprotocol].some(
+            (value) => value && /[\r\n]/.test(value),
+          )
+        )
+          throw new Error("launch 链接包含无效换行");
+        warnings.push(
+          ...[...query.keys()]
+            .filter(
+              (key) =>
+                !["type", "admit_key", "subprotocol", "name"].includes(key),
+            )
+            .map((key) => "已忽略暂不支持导入的 launch URI 参数：" + key),
+        );
+        const path = launch.match(/^npc:\/\/[^/?#]+(\/[^?#]*)?/i)?.[1] ?? "";
+        const name =
+          decodeURIComponent(url.hash.slice(1)) ||
+          getSingle("name") ||
+          url.hostname;
+        if (!name.trim() || /[\r\n]/.test(name) || Array.from(name).length > 64)
+          throw new Error("launch 链接中的档案名称无效");
+        const profile = {
+          ...defaults,
+          name,
+          server: url.host + path.replace(/[,;|]/g, encodeURIComponent),
+          vkey,
+          connType: type,
+          admitKey,
+          subprotocol,
+          createdAt: 0,
+          updatedAt: 0,
+          autoStart: false,
+        };
+        if (
+          (admitKey || subprotocol) &&
+          !/^([^/]+):([0-9]+)(?:\/.*)?$/.test(profile.server)
+        )
+          throw new Error("launch 地址需要使用 host:port 和可选路径");
+        candidates.push({
+          profile,
+          selected: true,
+          note: "解析自 launch 链接",
+        });
+      }
+      if (candidates.length > 1)
+        warnings.push("检测到多个 launch 链接，将拆分为独立档案");
+      return { candidates, warnings, errors: [] };
+    } catch (error) {
+      return {
+        candidates: [],
+        warnings: [],
+        errors: [
+          error instanceof Error && error.name === "Error"
+            ? error.message
+            : "launch 链接无法解析",
+        ],
+      };
     }
   }
-  const server = values.server || values.s
-  const vkey = values.vkey || values.k
+  const server = values.server || values.s;
+  const vkey = values.vkey || values.k;
   if (!server || !vkey) {
-    return { candidates: [], warnings: [], errors: ['命令中缺少 -server 或 -vkey'] }
+    return {
+      candidates: [],
+      warnings: [],
+      errors: ["命令中缺少 -server 或 -vkey"],
+    };
   }
-  const types = (values.type || values.t || 'tcp').split(',')
-  const servers = server.split(',')
+  const types = (values.type || values.t || "tcp").split(",");
+  const servers = server.split(",");
   const candidates: ImportCandidate[] = servers.map((item, index) => {
     const p = {
-      ...clone(profiles[0]),
-      id: '',
-      name: item.split('@')[0].replace(/:[0-9]+$/, '') || 'NPS 连接',
+      ...defaults,
+      name: item.split("@")[0].replace(/:[0-9]+$/, "") || "NPS 连接",
       server: item.trim(),
-      vkey: vkey.split(',')[index] || vkey.split(',')[0],
-      connType: (types[index] || types[0] || 'tcp').trim(),
+      vkey: vkey.split(",")[index] || vkey.split(",")[0],
+      connType: (types[index] || types[0] || "tcp").trim(),
       createdAt: 0,
       updatedAt: 0,
       autoStart: false,
-    }
-    return { profile: p, selected: true, note: '解析自启动命令' }
-  })
+    };
+    return { profile: p, selected: true, note: "解析自启动命令" };
+  });
   return {
     candidates,
-    warnings: servers.length > 1 ? ['检测到多个服务端，将拆分为独立档案'] : [],
+    warnings: servers.length > 1 ? ["检测到多个服务端，将拆分为独立档案"] : [],
     errors: [],
-  }
+  };
 }
 
 export const mockBackend: Backend = {
   async getBootstrap() {
-    return bootstrap()
+    return bootstrap();
   },
   async saveProfile(p) {
-    const copy = clone(p)
-    const index = profiles.findIndex((item) => item.id === copy.id)
-    const nowMs = Date.now()
+    const copy = clone(p);
+    const index = profiles.findIndex((item) => item.id === copy.id);
+    const nowMs = Date.now();
     if (index >= 0) {
-      copy.updatedAt = nowMs
-      profiles[index] = copy
+      copy.updatedAt = nowMs;
+      profiles[index] = copy;
     } else {
-      copy.id = id('profile')
-      copy.createdAt = nowMs
-      copy.updatedAt = nowMs
-      profiles.push(copy)
-      runtimes[copy.id] = { profileId: copy.id, state: 'stopped', reconnects: 0, pendingRestart: false }
+      copy.id = id("profile");
+      copy.createdAt = nowMs;
+      copy.updatedAt = nowMs;
+      profiles.push(copy);
+      runtimes[copy.id] = {
+        profileId: copy.id,
+        state: "stopped",
+        reconnects: 0,
+        pendingRestart: false,
+      };
     }
-    mockEmit('profiles:changed', null)
-    return { profile: clone(copy), pendingRestart: false, result: ok() } as ProfileSaveResult
+    mockEmit("profiles:changed", null);
+    return {
+      profile: clone(copy),
+      pendingRestart: false,
+      result: ok(),
+    } as ProfileSaveResult;
   },
   async deleteProfile(profileId) {
-    const idx = profiles.findIndex((item) => item.id === profileId)
-    if (idx >= 0) profiles.splice(idx, 1)
-    delete runtimes[profileId]
-    delete logs[profileId]
-    mockEmit('profiles:changed', null)
-    return ok()
+    const idx = profiles.findIndex((item) => item.id === profileId);
+    if (idx >= 0) profiles.splice(idx, 1);
+    delete runtimes[profileId];
+    delete logs[profileId];
+    mockEmit("profiles:changed", null);
+    return ok();
   },
   async duplicateProfile(profileId) {
-    const p = profiles.find((item) => item.id === profileId)
-    if (!p) return { profile: {} as Profile, pendingRestart: false, result: fail('档案不存在') }
-    const copy = clone(p)
-    copy.id = ''
-    copy.name = p.name + ' 副本'
-    return this.saveProfile(copy)
+    const p = profiles.find((item) => item.id === profileId);
+    if (!p)
+      return {
+        profile: {} as Profile,
+        pendingRestart: false,
+        result: fail("档案不存在"),
+      };
+    const copy = clone(p);
+    copy.id = "";
+    copy.name = p.name + " 副本";
+    return this.saveProfile(copy);
   },
   async importCommand(raw) {
-    return parseImport(raw)
+    return parseImport(raw);
   },
   async commitImport(items) {
-    const saved: Profile[] = []
+    const saved: Profile[] = [];
     for (const item of items) {
-      const copy = clone(item)
-      copy.id = id('profile')
-      copy.createdAt = Date.now()
-      copy.updatedAt = Date.now()
-      profiles.push(copy)
-      runtimes[copy.id] = { profileId: copy.id, state: 'stopped', reconnects: 0, pendingRestart: false }
-      saved.push(copy)
+      const copy = clone(item);
+      copy.id = id("profile");
+      copy.createdAt = Date.now();
+      copy.updatedAt = Date.now();
+      profiles.push(copy);
+      runtimes[copy.id] = {
+        profileId: copy.id,
+        state: "stopped",
+        reconnects: 0,
+        pendingRestart: false,
+      };
+      saved.push(copy);
     }
-    mockEmit('profiles:changed', null)
-    return { profiles: clone(saved), result: ok() } as ProfilesSaveResult
+    mockEmit("profiles:changed", null);
+    return { profiles: clone(saved), result: ok() } as ProfilesSaveResult;
   },
   async importProfiles() {
-    return { profiles: [], result: fail('Mock 模式不读取本机文件') } as ProfilesSaveResult
+    return {
+      profiles: [],
+      result: fail("Mock 模式不读取本机文件"),
+    } as ProfilesSaveResult;
   },
   async exportProfiles() {
-    return { value: '/Users/demo/Downloads/npc-gui-profiles.json', result: ok() } as StringResult
+    return {
+      value: "/Users/demo/Downloads/npc-gui-profiles.json",
+      result: ok(),
+    } as StringResult;
   },
   async startProfile(profileId) {
-    return startProfile(profileId)
+    return startProfile(profileId);
   },
   async stopProfile(profileId) {
-    return stopProfile(profileId)
+    return stopProfile(profileId);
   },
   async restartProfile(profileId) {
-    await stopProfile(profileId)
-    return startProfile(profileId)
+    await stopProfile(profileId);
+    return startProfile(profileId);
   },
   async startAll() {
-    const out: OperationResult[] = []
+    const out: OperationResult[] = [];
     for (const p of profiles) {
-      if (runtimes[p.id]?.state === 'stopped' || !runtimes[p.id]) out.push(await startProfile(p.id))
+      if (runtimes[p.id]?.state === "stopped" || !runtimes[p.id])
+        out.push(await startProfile(p.id));
     }
-    return out
+    return out;
   },
   async stopAll() {
-    const out: OperationResult[] = []
-    for (const p of profiles) out.push(await stopProfile(p.id))
-    return out
+    const out: OperationResult[] = [];
+    for (const p of profiles) out.push(await stopProfile(p.id));
+    return out;
   },
   async getLogs(profileId, afterSeq, limit) {
-    const list = (logs[profileId] ?? []).filter((entry) => entry.seq > afterSeq)
-    const sliced = list.slice(-limit)
+    const list = (logs[profileId] ?? []).filter(
+      (entry) => entry.seq > afterSeq,
+    );
+    const sliced = list.slice(-limit);
     return {
       profileId,
       entries: clone(sliced),
       lastSeq: list.length ? list[list.length - 1].seq : 0,
       truncated: list.length > limit,
-    }
+    };
   },
   async getAllRecentLogs(limit) {
-    const all = Object.values(logs).flat().sort((a, b) => a.time - b.time)
-    return clone(all.slice(-limit))
+    const all = Object.values(logs)
+      .flat()
+      .sort((a, b) => a.time - b.time);
+    return clone(all.slice(-limit));
   },
   async clearLogs(profileId) {
-    logs[profileId] = []
-    seq[profileId] = 0
-    return ok()
+    logs[profileId] = [];
+    seq[profileId] = 0;
+    return ok();
   },
   async exportLogs() {
-    return { value: '/Users/demo/Downloads/npc-log.log', result: ok() } as StringResult
+    return {
+      value: "/Users/demo/Downloads/npc-log.log",
+      result: ok(),
+    } as StringResult;
   },
   async previewConfig(profileId, reveal) {
-    const p = profiles.find((item) => item.id === profileId)
+    const p = profiles.find((item) => item.id === profileId);
     return {
-      path: '/Users/demo/Library/Application Support/npc-gui/profiles/' + profileId + '/npc.conf',
-      content: p ? mockConfig(p, reveal) : '',
-      command: 'npc -config=npc.conf -log=stdout -debug=false',
-    } as ConfigPreview
+      path:
+        "/Users/demo/Library/Application Support/npc-gui/profiles/" +
+        profileId +
+        "/npc.conf",
+      content: p ? mockConfig(p, reveal) : "",
+      command: "npc -config=npc.conf -log=stdout -debug=false",
+    } as ConfigPreview;
   },
   async exportConfig() {
-    return { value: '/Users/demo/Downloads/npc.conf', result: ok() } as StringResult
+    return {
+      value: "/Users/demo/Downloads/npc.conf",
+      result: ok(),
+    } as StringResult;
   },
   async getSettings() {
-    return clone(settings)
+    return clone(settings);
   },
   async saveSettings(next) {
-    Object.assign(settings, next)
-    return { settings: clone(settings), result: ok() } as SettingsSaveResult
+    Object.assign(settings, next);
+    return { settings: clone(settings), result: ok() } as SettingsSaveResult;
   },
   async detectNpcBinaries() {
-    return [clone(binary)]
+    return [clone(binary)];
   },
   async validateNpcBinary() {
-    return { binary, candidates: [binary], result: ok() } as BinaryResult
+    return { binary, candidates: [binary], result: ok() } as BinaryResult;
   },
   async setNpcBinary(pathValue) {
-    binary = { ...binary, path: pathValue, source: '自定义', managed: false }
-    return { binary, candidates: [binary], result: ok() } as BinaryResult
+    binary = { ...binary, path: pathValue, source: "自定义", managed: false };
+    return { binary, candidates: [binary], result: ok() } as BinaryResult;
   },
   async pickNpcBinary() {
-    return { binary, candidates: [binary], result: ok() } as BinaryResult
+    return { binary, candidates: [binary], result: ok() } as BinaryResult;
   },
   async downloadNpc() {
     for (let i = 0; i <= 20; i++) {
-      await sleep(90)
-      mockEmit('binary:progress', {
-        stage: '下载 npc',
+      await sleep(90);
+      mockEmit("binary:progress", {
+        stage: "下载 npc",
         received: i * 400000,
         total: 8000000,
         percent: i * 5,
-      })
+      });
     }
-    binary = { ...binary, managed: true, source: 'GUI 下载' }
-    const result = { binary, candidates: [binary], result: ok() } as BinaryResult
-    mockEmit('binary:info', result)
-    return result
+    binary = { ...binary, managed: true, source: "GUI 下载" };
+    const result = {
+      binary,
+      candidates: [binary],
+      result: ok(),
+    } as BinaryResult;
+    mockEmit("binary:info", result);
+    return result;
   },
   async cancelNpcDownload() {
-    return ok()
+    return ok();
   },
   async checkAppUpdate() {
-    updateState = { ...updateState, state: 'checking', error: '' }
-    mockEmit('update:state', clone(updateState))
-    await sleep(650)
+    updateState = { ...updateState, state: "checking", error: "" };
+    mockEmit("update:state", clone(updateState));
+    await sleep(650);
     updateState = {
       ...updateState,
-      state: 'available',
+      state: "available",
       currentVersion: appInfo.version,
       latest: updateInfo,
       checkedAt: Date.now(),
-    }
-    mockEmit('update:state', clone(updateState))
-    return { state: clone(updateState), result: ok() } as UpdateStateResult
+    };
+    mockEmit("update:state", clone(updateState));
+    return { state: clone(updateState), result: ok() } as UpdateStateResult;
   },
   async downloadAppUpdate() {
-    updateState = { ...updateState, state: 'downloading', progress: { stage: '下载更新', received: 0, total: updateInfo.assetSize ?? 0, percent: 0 } }
-    mockEmit('update:state', clone(updateState))
+    updateState = {
+      ...updateState,
+      state: "downloading",
+      progress: {
+        stage: "下载更新",
+        received: 0,
+        total: updateInfo.assetSize ?? 0,
+        percent: 0,
+      },
+    };
+    mockEmit("update:state", clone(updateState));
     for (let i = 0; i <= 40; i++) {
-      await sleep(60)
-      const progress = { stage: '下载更新', received: (updateInfo.assetSize ?? 0) * i / 40, total: updateInfo.assetSize ?? 0, percent: i * 2.5 }
-      updateState = { ...updateState, progress }
-      mockEmit('update:progress', progress)
+      await sleep(60);
+      const progress = {
+        stage: "下载更新",
+        received: ((updateInfo.assetSize ?? 0) * i) / 40,
+        total: updateInfo.assetSize ?? 0,
+        percent: i * 2.5,
+      };
+      updateState = { ...updateState, progress };
+      mockEmit("update:progress", progress);
     }
-    updateState = { ...updateState, state: 'ready', progress: null, stagedVersion: updateInfo.version }
-    mockEmit('update:state', clone(updateState))
-    return { state: clone(updateState), result: ok() } as UpdateStateResult
+    updateState = {
+      ...updateState,
+      state: "ready",
+      progress: null,
+      stagedVersion: updateInfo.version,
+    };
+    mockEmit("update:state", clone(updateState));
+    return { state: clone(updateState), result: ok() } as UpdateStateResult;
   },
   async cancelAppUpdate() {
-    return ok()
+    return ok();
   },
   async discardAppUpdate() {
-    updateState = { ...updateState, state: 'available', progress: null, stagedVersion: '' }
-    mockEmit('update:state', clone(updateState))
-    return ok()
+    updateState = {
+      ...updateState,
+      state: "available",
+      progress: null,
+      stagedVersion: "",
+    };
+    mockEmit("update:state", clone(updateState));
+    return ok();
   },
   async applyAppUpdate() {
-    updateState = { ...updateState, state: 'applying' }
-    mockEmit('update:state', clone(updateState))
-    return { ok: true, message: 'Mock 模式下不会真正重启' } as UpdateActionResult
+    updateState = { ...updateState, state: "applying" };
+    mockEmit("update:state", clone(updateState));
+    return {
+      ok: true,
+      message: "Mock 模式下不会真正重启",
+    } as UpdateActionResult;
   },
   async getUpdateState() {
-    return clone(updateState)
+    return clone(updateState);
   },
   async openUpdateLog() {
-    return ok()
+    return ok();
   },
   async openDataDir() {
-    return ok()
+    return ok();
   },
   async openExternal() {
-    return ok()
+    return ok();
   },
   async openReleasePage() {
-    return ok()
+    return ok();
   },
   async openNpcReleasePage() {
-    return ok()
+    return ok();
   },
   async getDiagnostics() {
-    return 'NPC GUI 0.1.0 (mock)\nprofiles: 3\nnpc: 0.34.10'
+    return "NPC GUI 0.1.0 (mock)\nprofiles: 3\nnpc: 0.34.10";
   },
   async confirmQuit() {
-    return
+    return;
   },
-}
+};

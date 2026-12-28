@@ -1,0 +1,375 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-28T11:40:42Z",
+  "title": "Design System: NPC GUI",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Index Violet",
+        "canonical": "#6b50b6",
+        "tonalRamp": [
+          "#0c081a",
+          "#241843",
+          "#3e2a71",
+          "#5a3ea2",
+          "#6b50b6",
+          "#9181d0",
+          "#beb6e8",
+          "#eeecfd"
+        ]
+      },
+      "primary-strong": {
+        "role": "primary",
+        "displayName": "Deep Index Violet",
+        "canonical": "#573c9e",
+        "tonalRamp": [
+          "#0c081a",
+          "#231942",
+          "#3d2b70",
+          "#573c9e",
+          "#745ebe",
+          "#9082cf",
+          "#beb6e7",
+          "#eeecfd"
+        ]
+      },
+      "secondary": {
+        "role": "secondary",
+        "displayName": "Blue Violet",
+        "canonical": "#61529c",
+        "tonalRamp": [
+          "#0b0916",
+          "#221c3b",
+          "#3b3164",
+          "#61529c",
+          "#7265ad",
+          "#8f86c1",
+          "#bdb8de",
+          "#eeedfa"
+        ]
+      },
+      "neutral-bg": {
+        "role": "neutral",
+        "displayName": "Warm Lilac Ground",
+        "canonical": "#f5f3fa",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#222124",
+          "#3b3a3e",
+          "#56545a",
+          "#727076",
+          "#908e93",
+          "#bebdc0",
+          "#f5f3fa"
+        ]
+      },
+      "neutral-surface": {
+        "role": "neutral",
+        "displayName": "Paper Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#222222",
+          "#3a3a3a",
+          "#555555",
+          "#717171",
+          "#8f8f8f",
+          "#bebebe",
+          "#ffffff"
+        ]
+      },
+      "neutral-ink": {
+        "role": "neutral",
+        "displayName": "Plum Ink",
+        "canonical": "#302942",
+        "tonalRamp": [
+          "#0c0a0f",
+          "#231f2b",
+          "#302942",
+          "#57506c",
+          "#746d88",
+          "#918ba2",
+          "#bfbbca",
+          "#efeef3"
+        ]
+      },
+      "neutral-muted": {
+        "role": "neutral",
+        "displayName": "Muted Plum Text",
+        "canonical": "#60546f",
+        "tonalRamp": [
+          "#0c0a0f",
+          "#241f2a",
+          "#3f3649",
+          "#60546f",
+          "#776c86",
+          "#948aa0",
+          "#c1bbc9",
+          "#efedf2"
+        ]
+      },
+      "on-primary": {
+        "role": "neutral",
+        "displayName": "On Violet",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#222222",
+          "#3a3a3a",
+          "#555555",
+          "#717171",
+          "#8f8f8f",
+          "#bebebe",
+          "#ffffff"
+        ]
+      },
+      "state-success": {
+        "role": "semantic",
+        "displayName": "Connection Green",
+        "canonical": "#216548",
+        "tonalRamp": [
+          "#040e08",
+          "#0c281b",
+          "#154430",
+          "#216548",
+          "#438063",
+          "#6c9b83",
+          "#a9c6b6",
+          "#e8f1ec"
+        ]
+      },
+      "state-warning": {
+        "role": "semantic",
+        "displayName": "Caution Amber",
+        "canonical": "#88550b",
+        "tonalRamp": [
+          "#120902",
+          "#321c02",
+          "#503412",
+          "#88550b",
+          "#976629",
+          "#af865a",
+          "#d2b99e",
+          "#f6ede4"
+        ]
+      },
+      "state-error": {
+        "role": "semantic",
+        "displayName": "Failure Berry",
+        "canonical": "#b0334b",
+        "tonalRamp": [
+          "#190406",
+          "#400b16",
+          "#6b1327",
+          "#9a1b39",
+          "#b0334b",
+          "#ce6e79",
+          "#e8abb0",
+          "#fee8ea"
+        ]
+      },
+      "state-info": {
+        "role": "semantic",
+        "displayName": "Information Blue",
+        "canonical": "#2e64a1",
+        "tonalRamp": [
+          "#040c17",
+          "#0c223c",
+          "#153b65",
+          "#2e64a1",
+          "#4174af",
+          "#6a92c2",
+          "#a7c0df",
+          "#e7effa"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Setup Display",
+        "purpose": "The large setup heading only."
+      },
+      "headline": {
+        "displayName": "Page Headline",
+        "purpose": "Page titles in the working views."
+      },
+      "title": {
+        "displayName": "Task Title",
+        "purpose": "Task and section headings."
+      },
+      "body": {
+        "displayName": "Interface Body",
+        "purpose": "Default interface and explanatory copy."
+      },
+      "label": {
+        "displayName": "Field Label",
+        "purpose": "Control labels and compact interface metadata."
+      },
+      "mono": {
+        "displayName": "Technical Mono",
+        "purpose": "Commands, endpoints, identifiers, and code blocks."
+      }
+    },
+    "shadows": [
+      {
+        "name": "panel-soft",
+        "value": "0 1px 2px rgb(52 35 85 / 3%)",
+        "purpose": "Subtle separation on shared cards and panels in the light theme; the dark theme uses its black-tinted token."
+      },
+      {
+        "name": "overlay-strong",
+        "value": "0 22px 70px rgb(35 22 58 / 18%)",
+        "purpose": "Modal dialogs and toast overlays in the light theme; the dark theme uses its black-tinted token."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Shared ease curve for state transitions."
+      },
+      {
+        "name": "speed",
+        "value": "180ms",
+        "purpose": "Shared duration for button and input transitions."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "forms",
+        "value": "900px"
+      },
+      {
+        "name": "profile-panes",
+        "value": "860px"
+      },
+      {
+        "name": "mobile-shell",
+        "value": "760px"
+      },
+      {
+        "name": "command-actions",
+        "value": "480px"
+      },
+      {
+        "name": "tight-shell",
+        "value": "400px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Accent action for the main parse or save step.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">解析命令</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border:1px solid var(--accent);border-radius:var(--radius-sm);background:var(--accent);color:var(--accent-on);font:550 14px/1 var(--font-sans);white-space:nowrap;transition:background var(--speed) var(--ease),border-color var(--speed) var(--ease),transform var(--speed) var(--ease),box-shadow var(--speed) var(--ease)}\n.ds-btn-primary:hover:not(:disabled){background:var(--accent-strong);border-color:var(--accent-strong)}\n.ds-btn-primary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-btn-primary:active:not(:disabled){transform:translateY(1px)}\n.ds-btn-primary:disabled{opacity:.45;cursor:not-allowed}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral alternative action beside the primary task.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">手动新建</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--surface-3);color:var(--text);font:550 14px/1 var(--font-sans);white-space:nowrap;transition:background var(--speed) var(--ease),border-color var(--speed) var(--ease),transform var(--speed) var(--ease)}\n.ds-btn-secondary:hover:not(:disabled){background:var(--surface-hover);border-color:var(--border-strong)}\n.ds-btn-secondary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-btn-secondary:active:not(:disabled){transform:translateY(1px)}\n.ds-btn-secondary:disabled{opacity:.45;cursor:not-allowed}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Low-emphasis action that stays transparent until hover.",
+      "html": "<button class=\"ds-btn-ghost\" type=\"button\">取消</button>",
+      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--text-2);font:550 14px/1 var(--font-sans);white-space:nowrap;transition:background var(--speed) var(--ease),color var(--speed) var(--ease),transform var(--speed) var(--ease)}\n.ds-btn-ghost:hover:not(:disabled){background:var(--surface-2);color:var(--text)}\n.ds-btn-ghost:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-btn-ghost:active:not(:disabled){transform:translateY(1px)}\n.ds-btn-ghost:disabled{opacity:.45;cursor:not-allowed}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive action with the error palette.",
+      "html": "<button class=\"ds-btn-danger\" type=\"button\">删除</button>",
+      "css": ".ds-btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border:1px solid var(--error);border-radius:var(--radius-sm);background:var(--error-soft);color:var(--error);font:550 14px/1 var(--font-sans);white-space:nowrap;transition:background var(--speed) var(--ease),border-color var(--speed) var(--ease),transform var(--speed) var(--ease)}\n.ds-btn-danger:hover:not(:disabled){background:var(--error-soft);border-color:var(--error)}\n.ds-btn-danger:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-btn-danger:active:not(:disabled){transform:translateY(1px)}\n.ds-btn-danger:disabled{opacity:.45;cursor:not-allowed}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Standard text field with the shared border and focus treatment.",
+      "html": "<label class=\"ds-field\"><span>服务端地址</span><input class=\"ds-input\" type=\"text\" placeholder=\"host:port\" /></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:7px;color:var(--text);font:600 12.5px/1.5 var(--font-sans)}\n.ds-input{width:100%;min-height:38px;padding:8px 11px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font:400 14px/1.5 var(--font-sans);transition:border-color var(--speed) var(--ease),background var(--speed) var(--ease),box-shadow var(--speed) var(--ease)}\n.ds-input::placeholder{color:var(--text-4)}\n.ds-input:hover{border-color:var(--border-strong)}\n.ds-input:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}\n.ds-input:active{border-color:var(--border)}"
+    },
+    {
+      "name": "Navigation Item",
+      "kind": "nav",
+      "refersTo": "navigation-item",
+      "description": "Active route in the desktop rail or mobile top bar.",
+      "html": "<nav><a class=\"ds-nav-item ds-active\" href=\"/profiles\">连接</a></nav>",
+      "css": ".ds-nav-item{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 13px;border:1px solid transparent;border-radius:var(--radius-sm);color:var(--text-2);font:550 14px/1.5 var(--font-sans);text-decoration:none;transition:background var(--speed) var(--ease),color var(--speed) var(--ease)}\n.ds-nav-item:hover{background:var(--surface-hover);color:var(--text)}\n.ds-nav-item.ds-active{background:var(--rail-active);border-color:var(--accent-border);color:var(--accent)}\n.ds-nav-item:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-nav-item:active{color:var(--text)}"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "Compact state label with text and an optional status dot.",
+      "html": "<span class=\"ds-status ds-status-ok\"><span class=\"ds-status-dot\"></span>在线</span>",
+      "css": ".ds-status{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border:1px solid var(--ok-border);border-radius:999px;background:var(--ok-soft);color:var(--ok);font:600 12px/1 var(--font-sans);white-space:nowrap}\n.ds-status-dot{width:6px;height:6px;flex:none;border-radius:50%;background:var(--ok)}\n.ds-status:hover{border-color:var(--ok-border)}\n.ds-status:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-status:active{background:var(--ok-soft)}"
+    },
+    {
+      "name": "Work Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Flat, bordered work surface with a restrained shadow.",
+      "html": "<section class=\"ds-panel\"><strong>连接档案</strong><p>配置、状态与编辑控件</p></section>",
+      "css": ".ds-panel{padding:20px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);color:var(--text);box-shadow:var(--shadow-sm);font:400 14px/1.5 var(--font-sans)}\n.ds-panel strong{font-weight:650}\n.ds-panel p{margin:6px 0 0;color:var(--text-2);font-size:12.5px}\n.ds-panel:hover{border-color:var(--border)}\n.ds-panel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-panel:active{box-shadow:var(--shadow-sm)}"
+    },
+    {
+      "name": "Source-to-Profile Review",
+      "kind": "custom",
+      "refersTo": "import-review",
+      "description": "Aligned imported source key, destination label, and editable profile field.",
+      "html": "<div class=\"ds-mapping-row\"><code class=\"ds-source-key\">type</code><span class=\"ds-arrow\" aria-hidden=\"true\">→</span><label for=\"ds-conn-type\">连接方式</label><select id=\"ds-conn-type\" class=\"ds-mapping-input\"><option>自动协商（auto）</option></select></div>",
+      "css": ".ds-mapping-row{display:grid;grid-template-columns:minmax(100px,.7fr) 16px 88px minmax(140px,1fr);align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border-soft);font:400 13px/1.5 var(--font-sans)}\n.ds-source-key{color:var(--text-3);font:400 12px/1.5 var(--font-mono);overflow-wrap:anywhere}\n.ds-arrow{color:var(--text-3);text-align:center}\n.ds-mapping-row label{color:var(--text-2)}\n.ds-mapping-input{width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font:400 13px/1.5 var(--font-sans)}\n.ds-mapping-input:hover{border-color:var(--border-strong)}\n.ds-mapping-input:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}\n.ds-mapping-input:active{border-color:var(--border)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "‘分色索引’ (Color-Indexed Workspace)",
+    "overview": "“分色索引” (Color-Indexed Workspace) treats the working surface like a technical loose-leaf field index: muted violet marks current navigation and selected context, while a warm lilac ground keeps long sessions visually registered. The cue is organizational, not decorative: everyday desktop structure stays in charge, not literal paper or binder mechanics.\n\nThe app stays calm and exact. A system UI sans carries scanning and controls; thin borders, aligned field rows, and restrained tonal changes keep configuration legible. Monospace appears where commands, endpoints, or raw identifiers benefit from exact alignment. The signature moment is source-to-profile review, where parsed launch fields map visibly to editable profile fields.\n\nLight and dark keep the same color roles across ambient conditions; system follows the operating system, while explicit light and dark choices remain available. Familiar controls and clear semantic state colors make the workspace practical rather than theatrical.",
+    "keyCharacteristics": [
+      "Muted violet navigation sits on a warm lilac work ground.",
+      "Flat, line-defined surfaces keep connection data easy to scan.",
+      "System UI sans keeps copy readable at 14px; compact metadata starts at 12px.",
+      "Source-to-profile field mapping is the signature; decorative paper controls are not."
+    ],
+    "rules": [
+      {
+        "name": "The Index, Not the Artifact Rule",
+        "body": "Use regional color for wayfinding and selection; keep the loose-leaf idea in information organization, not literal paper mechanics or fake chrome.",
+        "section": "colors"
+      },
+      {
+        "name": "The Line Before the Lift Rule",
+        "body": "Separate working areas with tonal value and one-pixel borders; reserve strong shadow for modal and toast overlays.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep the muted violet accent on navigation, selection, primary actions, and keyboard focus.",
+      "**Do** preserve the system, light, and dark role mapping and use the paired semantic status palettes.",
+      "**Do** favor 14px body and 12px metadata; reserve monospace for commands, endpoints, identifiers, and code values.",
+      "**Do** show imported source keys beside the editable profile fields they feed, with credentials in standard masked controls.",
+      "**Do** keep familiar buttons, selects, inputs, and textareas; retain the 188px rail and 760px mobile shell switch."
+    ],
+    "donts": [
+      "**Don't** turn “分色索引” into literal binder tabs, paper textures, page stacks, or fake window chrome.",
+      "**Don't** use a neon, glossy, or gradient-led dashboard treatment.",
+      "**Don't** signal runtime state with purple alone or color alone; preserve readable labels and semantic state colors.",
+      "**Don't** replace standard form controls with bespoke illustrated controls."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "8374cbc09e96c5109aa4aeddb197bf9db77c5bc05a503437e8289261dfe3d8b1"
+  }
+}

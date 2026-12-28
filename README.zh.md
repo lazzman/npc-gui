@@ -14,12 +14,13 @@ NPC GUI 面向需要长期运行内网穿透连接的个人开发者和运维人
 
 应用提供以下能力：
 
-- 连接档案支持 TCP/TLS/KCP/QUIC/WS/WSS、代理、认证和断线重连配置。
-- 从 NPS 启动命令导入连接信息，导入过程不执行命令。
+- 连接档案支持 auto/TCP/TLS/KCP/QUIC/WS/WSS/HTTP/HTTPS、代理、认证和断线重连配置。
+- 可核对地导入旧版 npc 命令与新版 `npc://` launch 链接，不会执行命令或启动 Docker 容器。
 - 每个档案运行一个独立 npc 进程。
 - 实时状态、日志过滤、搜索、跟随滚动和导出。
 - npc 检测、下载、SHA-256 校验，以及客户端 GitHub Releases 更新。
 - 系统托盘、开机自启、桌面通知和关闭到托盘。
+- 支持跟随系统、明色和暗色三种界面外观。
 
 ![连接总览](docs/screenshots/dashboard.png)
 
@@ -27,7 +28,7 @@ NPC GUI 面向需要长期运行内网穿透连接的个人开发者和运维人
 |---|---|
 | ![连接档案](docs/screenshots/profiles.png) | ![运行日志](docs/screenshots/logs.png) |
 
-更多界面截图位于 [docs/screenshots](docs/screenshots)。
+更多界面截图位于 [docs/screenshots](docs/screenshots)。示例数据来源说明见 [docs/screenshots/README.zh.md](docs/screenshots/README.zh.md)。
 
 ## 构建与运行
 

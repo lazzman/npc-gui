@@ -26,6 +26,9 @@ A browser can call the real Go backend at http://localhost:34115. The frontend m
 ## Profiles
 
 - [ ] Creating a profile validates required fields.
+- [ ] With no profiles, the dashboard link, the profiles page header, and the empty-state manual action each open the editor and allow the first profile to be saved and selected.
+- [ ] Filling a second command clears the previous admission key, subprotocol, and proxy if the new command omits them.
+- [ ] When importing while editing a profile, keeping the draft preserves its changes. Discarding it selects the first imported profile. A successful import clears the review; retrying a failed import keeps edits without creating duplicates.
 - [ ] Pasting ./npc -server="..." -vkey="..." -type="tcp" into the new-profile page fills name, server, vkey, and connection type.
 - [ ] A multi-server command fills only the first server and suggests the Import Command flow for batch creation.
 - [ ] A server address with multiple comma-separated values is rejected.
@@ -35,6 +38,12 @@ A browser can call the real Go backend at http://localhost:34115. The frontend m
 - [ ] Exporting configuration opens the system save dialog.
 - [ ] Editing a running profile shows the pending-restart state.
 - [ ] Pasting an NPS command splits it into multiple profiles without executing the command.
+- [ ] Each supplied OS command form—`./npc`, `npc`, `.\npc.exe`, and a Docker run wrapper—imports one quoted `-launch="npc://..."` link into one profile.
+- [ ] Launch link import preserves `type=auto`, the path, `subprotocol`, and `admit_key`; the review hides both the admission key and vkey.
+- [ ] Duplicate launch parameters, malformed URLs, and mixed `-launch` plus legacy server flags return an error without sensitive values and create no profiles.
+- [ ] Unsupported launch query options report their parameter names without their values.
+- [ ] Multiple launch links inherit shared proxy and protocol options. An invalid link or malformed numeric option leaves no candidates.
+- [ ] After hiding keys, a delayed unmasked preview cannot restore them. A secret-free JSON export contains neither connection key, including keys stored in legacy server address parameters.
 - [ ] Duplicate sections and [common] override errors are rejected.
 
 ## Processes and state
@@ -44,6 +53,7 @@ A browser can call the real Go backend at http://localhost:34115. The frontend m
 - [ ] Two profiles run in parallel with independent state, logs, and PIDs.
 - [ ] After stop, the card shows PID -- and does not retain the old PID.
 - [ ] Without the tray, closing the window with running connections asks for confirmation; confirming stops all connections and exits, while cancelling keeps the application running.
+- [ ] Selecting follow-system, light, or dark persists across restarts; follow-system changes when the operating system changes appearance.
 - [ ] A normal exit leaves no npc processes.
 - [ ] Enabling launch at login creates ~/Library/LaunchAgents/com.npcgui.desktop.plist on macOS, an HKCU Run value on Windows, or ~/.config/autostart/npc-gui.desktop on Linux.
 - [ ] Starting with --hidden keeps the window hidden; the tray icon is available and can show the window.

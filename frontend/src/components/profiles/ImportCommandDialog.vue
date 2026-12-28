@@ -1,83 +1,65 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { ScanLine, TriangleAlert, CircleAlert, CheckSquare, Square } from 'lucide-vue-next'
-import type { ImportPreview } from '@/lib/types'
-import { backend, errorMessage } from '@/lib/backend'
-import { useProfilesStore } from '@/stores/profiles'
-import { useAppStore } from '@/stores/app'
-import ModalDialog from '@/components/ui/ModalDialog.vue'
+import { computed, ref, watch } from "vue";
+import { ScanLine, TriangleAlert, CircleAlert } from "lucide-vue-next";
+import { useCommandPreview } from "@/composables/useCommandPreview";
+import { errorMessage } from "@/lib/backend";
+import { useProfilesStore } from "@/stores/profiles";
+import { useAppStore } from "@/stores/app";
+import ModalDialog from "@/components/ui/ModalDialog.vue";
+import ImportReview from "./ImportReview.vue";
 
-const props = defineProps<{ open: boolean }>()
-const emit = defineEmits<{ close: []; imported: [] }>()
+const props = defineProps<{ open: boolean }>();
+const emit = defineEmits<{ close: []; imported: [id: string] }>();
 
-const app = useAppStore()
-const profiles = useProfilesStore()
-const raw = ref('')
-const preview = ref<ImportPreview | null>(null)
-const parsing = ref(false)
-const committing = ref(false)
-const selected = ref<boolean[]>([])
-
-const chosen = computed(() => {
-  if (!preview.value) return []
-  return (preview.value.candidates ?? []).filter((_, index) => selected.value[index])
-})
+const app = useAppStore();
+const profiles = useProfilesStore();
+const committing = ref(false);
+const busy = computed(() => committing.value || profiles.importCommitInFlight);
+const {
+  raw,
+  preview,
+  parsing,
+  showSource,
+  chosen,
+  canParse,
+  canCommit,
+  parse,
+} = useCommandPreview(() => busy.value);
 
 watch(
   () => props.open,
-  (open) => {
-    if (!open) return
-    raw.value = ''
-    preview.value = null
-    selected.value = []
-    parsing.value = false
-    committing.value = false
+  () => {
+    raw.value = "";
   },
-)
+);
 
-async function parse(): Promise<void> {
-  if (!raw.value.trim()) {
-    app.toast('warn', '请先粘贴 NPS 启动命令')
-    return
-  }
-  parsing.value = true
-  try {
-    const result = await backend.importCommand(raw.value)
-    const candidates = result.candidates ?? []
-    const errors = result.errors ?? []
-    preview.value = { ...result, candidates, warnings: result.warnings ?? [], errors }
-    selected.value = candidates.map((candidate) => candidate.selected)
-    if (errors.length) app.toast('error', '命令解析失败', errors[0])
-  } catch (err) {
-    app.toast('error', '命令解析失败', errorMessage(err))
-  } finally {
-    parsing.value = false
-  }
-}
-
-function toggle(index: number): void {
-  selected.value = selected.value.map((value, i) => (i === index ? !value : value))
+function requestClose(): void {
+  if (!busy.value) emit("close");
 }
 
 async function commit(): Promise<void> {
-  if (!chosen.value.length) {
-    app.toast('warn', '请至少选择一个连接')
-    return
-  }
-  committing.value = true
+  if (!canCommit.value) return;
+  committing.value = true;
   try {
-    const result = await profiles.commitImport(chosen.value.map((item) => item.profile))
+    const result = await profiles.commitImport(
+      chosen.value.map((item) => item.profile),
+    );
     if (result.result.ok) {
-      app.toast('success', '已导入 ' + result.profiles.length + ' 个连接', result.result.warnings?.join('；'))
-      emit('imported')
-      emit('close')
+      app.toast(
+        "success",
+        "已导入 " + result.profiles.length + " 个连接",
+        result.result.warnings?.join("；"),
+      );
+      raw.value = "";
+      emit("imported", result.profiles[0]?.id || "");
+      emit("close");
     } else {
-      app.toast('error', '导入失败', result.result.message)
+      app.toast("error", "导入失败", result.result.message);
     }
   } catch (err) {
-    app.toast('error', '导入失败', errorMessage(err))
+    app.toast("error", "导入失败", errorMessage(err));
   } finally {
-    committing.value = false
+    committing.value = false;
   }
 }
 </script>
@@ -88,33 +70,53 @@ async function commit(): Promise<void> {
     title="从 NPS 启动命令导入"
     subtitle="在 NPS 管理台的客户端页面复制启动命令，粘贴到这里。命令只会被解析，不会执行。"
     width="740px"
-    @close="emit('close')"
+    :close-on-backdrop="!busy"
+    @close="requestClose"
   >
     <div class="import-dialog">
-      <div class="field">
-        <label class="label" for="import-command">启动命令</label>
-        <textarea
-          id="import-command"
-          v-model="raw"
-          class="textarea mono"
-          rows="4"
-          spellcheck="false"
-          placeholder="npc -server=xxx:123,yyy:456 -vkey=key1,key2 -type=tls,tcp -log=off"
-        />
-        <p class="hint">支持多服务端、单双引号和 install/start 等前缀；vkey 不会显示在后续日志中。</p>
-      </div>
+      <button
+        v-if="!showSource"
+        class="btn btn-ghost btn-sm"
+        type="button"
+        :disabled="busy"
+        @click="showSource = true"
+      >
+        编辑原命令（含密钥）
+      </button>
+      <template v-else>
+        <div class="field">
+          <label class="label" for="import-command">启动命令</label>
+          <textarea
+            id="import-command"
+            v-model="raw"
+            class="textarea mono"
+            rows="4"
+            spellcheck="false"
+            :disabled="busy"
+            placeholder='例如：./npc -launch="npc://vkey@nps.example.test:8024/ws?type=auto&subprotocol=binary&admit_key=…"'
+          />
+          <p class="hint">
+            支持旧版 -server 命令、新版 npc:// launch 链接和 Docker
+            包装。只解析文本，不执行命令或启动容器。
+          </p>
+        </div>
 
-      <div class="import-actions">
-        <button class="btn btn-secondary" type="button" :disabled="parsing" @click="parse">
-          <span v-if="parsing" class="spinner" />
-          <ScanLine v-else :size="14" />
-          解析命令
-        </button>
-        <span v-if="preview" class="subtle small">
-          识别到 {{ (preview.candidates?.length ?? 0) }} 个连接
-        </span>
-      </div>
-
+        <div class="import-actions">
+          <button
+            class="btn btn-secondary"
+            type="button"
+            :disabled="!canParse"
+            @click="parse"
+          >
+            <span v-if="parsing" class="spinner" />
+            <ScanLine v-else :size="14" />
+            {{ parsing ? "正在解析…" : "解析命令" }}
+          </button>
+        </div>
+      </template>
+      <span v-if="preview?.candidates.length" class="subtle small"
+        >识别到 {{ preview.candidates.length }} 个连接</span
+      >
       <div v-if="preview?.errors?.length" class="notice notice-error">
         <CircleAlert :size="15" />
         <div>
@@ -125,46 +127,47 @@ async function commit(): Promise<void> {
       <div v-if="preview?.warnings?.length" class="notice notice-warn">
         <TriangleAlert :size="15" />
         <div>
-          <p v-for="warning in preview.warnings" :key="warning">{{ warning }}</p>
+          <p v-for="warning in preview.warnings" :key="warning">
+            {{ warning }}
+          </p>
         </div>
       </div>
 
-      <div v-if="preview?.candidates?.length" class="candidate-list">
-        <button
-          v-for="(candidate, index) in preview.candidates"
-          :key="index"
-          class="candidate"
-          type="button"
-          :class="{ muted: !selected[index] }"
-          @click="toggle(index)"
-        >
-          <span class="check">
-            <CheckSquare v-if="selected[index]" :size="16" />
-            <Square v-else :size="16" />
-          </span>
-          <span class="candidate-main">
-            <strong>{{ candidate.profile.name }}</strong>
-            <span class="mono small">{{ candidate.profile.server }}</span>
-          </span>
-          <span class="badge">{{ candidate.profile.connType.toUpperCase() }}</span>
-        </button>
-      </div>
+      <ImportReview
+        v-if="preview?.candidates?.length"
+        v-model="preview.candidates"
+        :disabled="busy"
+      />
 
-      <div v-if="preview && !(preview.candidates?.length ?? 0) && !preview.errors?.length" class="empty">
+      <div
+        v-if="
+          preview &&
+          !(preview.candidates?.length ?? 0) &&
+          !preview.errors?.length
+        "
+        class="empty"
+      >
         <p>没有识别到连接，请检查命令格式。</p>
       </div>
     </div>
 
     <template #footer>
-      <button class="btn btn-ghost" type="button" @click="emit('close')">取消</button>
+      <button
+        class="btn btn-ghost"
+        type="button"
+        :disabled="busy"
+        @click="requestClose"
+      >
+        取消
+      </button>
       <button
         class="btn btn-primary"
         type="button"
-        :disabled="!chosen.length || committing"
+        :disabled="!canCommit"
         @click="commit"
       >
         <span v-if="committing" class="spinner" />
-        导入 {{ chosen.length }} 个连接
+        {{ committing ? "正在导入…" : "导入 " + chosen.length + " 个连接" }}
       </button>
     </template>
   </ModalDialog>
@@ -200,13 +203,13 @@ async function commit(): Promise<void> {
 
 .notice-error {
   color: var(--error);
-  border-color: rgba(255, 125, 136, 0.22);
+  border-color: var(--error-border);
   background: var(--error-soft);
 }
 
 .notice-warn {
   color: var(--warn);
-  border-color: rgba(240, 180, 90, 0.22);
+  border-color: var(--warn-border);
   background: var(--warn-soft);
 }
 

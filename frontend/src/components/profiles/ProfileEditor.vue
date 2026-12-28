@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch } from "vue";
 import {
   Copy,
   Download,
@@ -14,234 +14,253 @@ import {
   Trash2,
   TriangleAlert,
   WandSparkles,
-} from 'lucide-vue-next'
-import type { ConfigPreview, Profile, RuntimeInfo } from '@/lib/types'
-import { emptyProfile } from '@/lib/types'
-import { activeState, stateLabel } from '@/lib/format'
-import { backend, errorMessage } from '@/lib/backend'
-import StatusBadge from '@/components/ui/StatusBadge.vue'
-import FormField from '@/components/ui/FormField.vue'
-import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
-import CodeBlock from '@/components/ui/CodeBlock.vue'
-import CommandFill from '@/components/profiles/CommandFill.vue'
+} from "lucide-vue-next";
+import type { ConfigPreview, Profile, RuntimeInfo } from "@/lib/types";
+import { emptyProfile } from "@/lib/types";
+import { activeState, stateLabel } from "@/lib/format";
+import { backend, errorMessage } from "@/lib/backend";
+import {
+  applyCommandProfile as fillProfileFromCommand,
+  showAdmitKey,
+  showSubprotocol,
+} from "@/lib/command-import";
+import StatusBadge from "@/components/ui/StatusBadge.vue";
+import FormField from "@/components/ui/FormField.vue";
+import ToggleSwitch from "@/components/ui/ToggleSwitch.vue";
+import CodeBlock from "@/components/ui/CodeBlock.vue";
+import CommandFill from "@/components/profiles/CommandFill.vue";
 
 const props = defineProps<{
-  profile: Profile
-  runtime: RuntimeInfo
-  fieldErrors: Record<string, string>
-  saving: boolean
-  pendingRestart: boolean
-}>()
+  profile: Profile;
+  runtime: RuntimeInfo;
+  fieldErrors: Record<string, string>;
+  saving: boolean;
+  pendingRestart: boolean;
+}>();
 
 const emit = defineEmits<{
-  save: [Profile]
-  start: []
-  stop: []
-  restart: []
-  duplicate: []
-  delete: []
-  exportConfig: []
-  dirty: [boolean]
-  clearErrors: []
-}>()
+  save: [Profile];
+  start: [];
+  stop: [];
+  restart: [];
+  duplicate: [];
+  delete: [];
+  exportConfig: [];
+  dirty: [boolean];
+  clearErrors: [];
+}>();
 
-type Tab = 'basic' | 'network' | 'advanced' | 'extensions' | 'preview'
-const tab = ref<Tab>('basic')
-const revealKey = ref(false)
-const draft = ref<Profile>(emptyProfile())
-const snapshot = ref('')
-const preview = ref<ConfigPreview | null>(null)
-const previewLoading = ref(false)
-const previewError = ref('')
-const revealPreview = ref(false)
+type Tab = "basic" | "network" | "advanced" | "extensions" | "preview";
+const tab = ref<Tab>("basic");
+const revealKey = ref(false);
+const revealAdmitKey = ref(false);
+const draft = ref<Profile>(emptyProfile());
+const snapshot = ref("");
+const preview = ref<ConfigPreview | null>(null);
+const previewLoading = ref(false);
+const previewError = ref("");
+const revealPreview = ref(false);
+const previewRevision = ref(0);
 
-const isNew = computed(() => !props.profile.id)
-const active = computed(() => activeState(props.runtime.state))
-const dirty = computed(() => JSON.stringify(draft.value) !== snapshot.value)
-const statusError = computed(() => props.runtime.lastError || '')
+const isNew = computed(() => !props.profile.id);
+const active = computed(() => activeState(props.runtime.state));
+const dirty = computed(() => JSON.stringify(draft.value) !== snapshot.value);
+const statusError = computed(() => props.runtime.lastError || "");
 
 function reset(profile: Profile): void {
-  draft.value = JSON.parse(JSON.stringify(profile)) as Profile
-  snapshot.value = JSON.stringify(draft.value)
-  revealKey.value = false
-  preview.value = null
-  previewError.value = ''
-  tab.value = 'basic'
+  draft.value = JSON.parse(JSON.stringify(profile)) as Profile;
+  snapshot.value = JSON.stringify(draft.value);
+  revealKey.value = false;
+  revealAdmitKey.value = false;
+  revealPreview.value = false;
+  preview.value = null;
+  previewError.value = "";
+  tab.value = "basic";
 }
 
 watch(
   () => props.profile?.id,
   () => {
-    if (props.profile) reset(props.profile)
+    if (props.profile) reset(props.profile);
   },
   { immediate: true },
-)
+);
 
 watch(
   () => props.profile?.updatedAt,
   (value, old) => {
-    if (value !== old && !dirty.value && props.profile) reset(props.profile)
+    if (value !== old && !dirty.value && props.profile) reset(props.profile);
   },
-)
+);
 
-watch(
-  dirty,
-  (value) => emit('dirty', value),
-  { immediate: true },
-)
+watch(dirty, (value) => emit("dirty", value), { immediate: true });
 
 const localErrors = computed<Record<string, string>>(() => {
-  const errors: Record<string, string> = {}
-  if (!draft.value.name.trim()) errors.name = '请填写档案名称'
-  if (!draft.value.server.trim()) errors.server = '请填写服务端地址'
-  else if (draft.value.server.includes(',')) errors.server = '一个档案只能填写一个服务端'
-  if (!draft.value.vkey.trim()) errors.vkey = '请填写 vkey'
-  if (!draft.value.connType) errors.connType = '请选择连接方式'
-  return errors
-})
+  const errors: Record<string, string> = {};
+  if (!draft.value.name.trim()) errors.name = "请填写档案名称";
+  if (!draft.value.server.trim()) errors.server = "请填写服务端地址";
+  else if (draft.value.server.includes(","))
+    errors.server = "一个档案只能填写一个服务端";
+  if (!draft.value.vkey.trim()) errors.vkey = "请填写 vkey";
+  if (!draft.value.connType) errors.connType = "请选择连接方式";
+  return errors;
+});
 
-const errors = computed(() => ({ ...localErrors.value, ...props.fieldErrors }))
+const errors = computed(() => ({ ...localErrors.value, ...props.fieldErrors }));
 
 const protoAuto = computed({
-  get: () => draft.value.protoVersion === null || draft.value.protoVersion === undefined,
+  get: () =>
+    draft.value.protoVersion === null || draft.value.protoVersion === undefined,
   set: (value: boolean) => {
-    draft.value.protoVersion = value ? null : 0
+    draft.value.protoVersion = value ? null : 0;
   },
-})
+});
 
 const autoStartModel = computed({
   get: () => draft.value.autoStart ?? false,
   set: (value: boolean) => {
-    draft.value.autoStart = value
+    draft.value.autoStart = value;
   },
-})
+});
 
 const cryptModel = computed({
   get: () => draft.value.crypt ?? false,
   set: (value: boolean) => {
-    draft.value.crypt = value
+    draft.value.crypt = value;
   },
-})
+});
 
 const compressModel = computed({
   get: () => draft.value.compress ?? false,
   set: (value: boolean) => {
-    draft.value.compress = value
+    draft.value.compress = value;
   },
-})
+});
 
 const skipVerifyModel = computed({
   get: () => draft.value.skipTlsVerify ?? false,
   set: (value: boolean) => {
-    draft.value.skipTlsVerify = value
+    draft.value.skipTlsVerify = value;
   },
-})
+});
 
 const disableP2pModel = computed({
   get: () => draft.value.disableP2p ?? false,
   set: (value: boolean) => {
-    draft.value.disableP2p = value
+    draft.value.disableP2p = value;
   },
-})
+});
 
 const snippets: Record<string, { label: string; text: string }> = {
   tcp: {
-    label: 'TCP 隧道',
-    text: '[tcp]\nmode=tcp\nserver_port=10000\ntarget_addr=127.0.0.1:8080',
+    label: "TCP 隧道",
+    text: "[tcp]\nmode=tcp\nserver_port=10000\ntarget_addr=127.0.0.1:8080",
   },
   udp: {
-    label: 'UDP 隧道',
-    text: '[udp]\nmode=udp\nserver_port=12253\ntarget_addr=10.0.0.2:53',
+    label: "UDP 隧道",
+    text: "[udp]\nmode=udp\nserver_port=12253\ntarget_addr=10.0.0.2:53",
   },
   web: {
-    label: 'HTTP 域名',
-    text: '[web1]\nhost=app.example.com\ntarget_addr=127.0.0.1:8080\nscheme=all',
+    label: "HTTP 域名",
+    text: "[web1]\nhost=app.example.com\ntarget_addr=127.0.0.1:8080\nscheme=all",
   },
   socks5: {
-    label: 'SOCKS5',
-    text: '[socks5]\nmode=socks5\nserver_port=19009\nbasic_username=user\nbasic_password=pass',
+    label: "SOCKS5",
+    text: "[socks5]\nmode=socks5\nserver_port=19009\nbasic_username=user\nbasic_password=pass",
   },
   p2p: {
-    label: 'P2P',
-    text: '[p2p_ssh]\nmode=p2p\npassword=change-me\ntarget_addr=10.0.0.2:22\nfallback_secret=true',
+    label: "P2P",
+    text: "[p2p_ssh]\nmode=p2p\npassword=change-me\ntarget_addr=10.0.0.2:22\nfallback_secret=true",
   },
   file: {
-    label: '文件服务',
-    text: '[file]\nmode=file\nserver_port=9100\nlocal_path=/Users/you/share\nstrip_pre=/web/\nread_only=false',
+    label: "文件服务",
+    text: "[file]\nmode=file\nserver_port=9100\nlocal_path=/Users/you/share\nstrip_pre=/web/\nread_only=false",
   },
   health: {
-    label: '健康检查',
-    text: '[health_check_web]\nhealth_check_timeout=1\nhealth_check_max_failed=3\nhealth_check_interval=1\nhealth_check_type=http\nhealth_check_target=127.0.0.1:8080',
+    label: "健康检查",
+    text: "[health_check_web]\nhealth_check_timeout=1\nhealth_check_max_failed=3\nhealth_check_interval=1\nhealth_check_type=http\nhealth_check_target=127.0.0.1:8080",
   },
-}
+};
 
 function appendSnippet(key: string): void {
-  const snippet = snippets[key]
-  if (!snippet) return
-  const current = draft.value.extraSections?.trimEnd() || ''
-  draft.value.extraSections = (current ? current + '\n\n' : '') + snippet.text
+  const snippet = snippets[key];
+  if (!snippet) return;
+  const current = draft.value.extraSections?.trimEnd() || "";
+  draft.value.extraSections = (current ? current + "\n\n" : "") + snippet.text;
 }
 
 function applyCommandProfile(p: Profile): void {
-  const d = draft.value
-  if (!d.name.trim()) d.name = p.name
-  d.server = p.server
-  d.vkey = p.vkey
-  d.connType = p.connType
-  d.autoReconnection = p.autoReconnection
-  if (p.proxyUrl) d.proxyUrl = p.proxyUrl
-  if (p.localIp) d.localIp = p.localIp
-  if (p.dnsServer) d.dnsServer = p.dnsServer
-  if (p.ntpServer) d.ntpServer = p.ntpServer
-  if (p.ntpInterval) d.ntpInterval = p.ntpInterval
-  if (p.disconnectTimeout) d.disconnectTimeout = p.disconnectTimeout
-  if (p.keepalive) d.keepalive = p.keepalive
-  if (p.protoVersion !== null && p.protoVersion !== undefined) d.protoVersion = p.protoVersion
-  d.skipTlsVerify = p.skipTlsVerify ?? d.skipTlsVerify
-  d.disableP2p = p.disableP2p ?? d.disableP2p
-  if (p.logLevel) d.logLevel = p.logLevel
-  emit('clearErrors')
+  revealKey.value = false;
+  revealAdmitKey.value = false;
+  fillProfileFromCommand(draft.value, p);
+  emit("clearErrors");
 }
 
 function save(): void {
-  if (Object.keys(localErrors.value).length) return
-  emit('save', JSON.parse(JSON.stringify(draft.value)) as Profile)
+  if (Object.keys(localErrors.value).length) return;
+  emit("save", JSON.parse(JSON.stringify(draft.value)) as Profile);
 }
 
 function markSaved(): void {
-  snapshot.value = JSON.stringify(draft.value)
-  emit('dirty', false)
+  snapshot.value = JSON.stringify(draft.value);
+  emit("dirty", false);
 }
 
-defineExpose({ markSaved })
+defineExpose({ markSaved });
 
-async function loadPreview(): Promise<void> {
-  if (!props.profile.id) {
-    preview.value = null
-    return
-  }
-  previewLoading.value = true
-  previewError.value = ''
-  try {
-    preview.value = await backend.previewConfig(props.profile.id, revealPreview.value)
-  } catch (err) {
-    previewError.value = errorMessage(err)
-  } finally {
-    previewLoading.value = false
-  }
-}
-
-watch([() => tab.value, () => revealPreview.value, () => props.profile.id], () => {
-  if (tab.value === 'preview') void loadPreview()
-})
+watch(
+  [tab, revealPreview, () => props.profile.id, previewRevision],
+  async ([activeTab, reveal, id], _, onCleanup) => {
+    preview.value = null;
+    previewError.value = "";
+    previewLoading.value = false;
+    if (activeTab !== "preview" || !id) {
+      revealPreview.value = false;
+      return;
+    }
+    let stale = false;
+    onCleanup(() => {
+      stale = true;
+    });
+    previewLoading.value = true;
+    try {
+      const next = await backend.previewConfig(id, reveal);
+      if (!stale) preview.value = next;
+    } catch (err) {
+      if (!stale) previewError.value = errorMessage(err);
+    } finally {
+      if (!stale) previewLoading.value = false;
+    }
+  },
+);
 
 const sections = [
-  { id: 'basic' as Tab, label: '基础' },
-  { id: 'network' as Tab, label: '网络' },
-  { id: 'advanced' as Tab, label: '高级' },
-  { id: 'extensions' as Tab, label: '扩展段落' },
-  { id: 'preview' as Tab, label: '配置预览' },
-]
+  { id: "basic" as Tab, label: "基础" },
+  { id: "network" as Tab, label: "网络" },
+  { id: "advanced" as Tab, label: "高级" },
+  { id: "extensions" as Tab, label: "扩展段落" },
+  { id: "preview" as Tab, label: "配置预览" },
+];
+
+function navigateTabs(event: KeyboardEvent): void {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  const currentIndex = sections.findIndex(
+    (section) => section.id === tab.value,
+  );
+  const nextIndex =
+    event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? sections.length - 1
+        : (currentIndex +
+            (event.key === "ArrowRight" ? 1 : -1) +
+            sections.length) %
+          sections.length;
+  const next = sections[nextIndex];
+  tab.value = next.id;
+  document.getElementById("profile-tab-" + next.id)?.focus();
+}
 </script>
 
 <template>
@@ -249,14 +268,14 @@ const sections = [
     <header class="editor-head">
       <div class="editor-title">
         <div class="row">
-          <h2>{{ draft.name || (isNew ? '新建连接' : '未命名连接') }}</h2>
+          <h2>{{ draft.name || (isNew ? "新建连接" : "未命名连接") }}</h2>
           <StatusBadge :state="runtime.state" compact />
           <span v-if="pendingRestart" class="badge badge-warn">
             <TriangleAlert :size="11" /> 配置待重启生效
           </span>
           <span v-if="dirty" class="dirty-mark">未保存</span>
         </div>
-        <p class="mono small">{{ draft.server || '等待填写服务端地址' }}</p>
+        <p class="mono small">{{ draft.server || "等待填写服务端地址" }}</p>
       </div>
       <div class="editor-actions">
         <button
@@ -269,23 +288,52 @@ const sections = [
           <Play :size="13" fill="currentColor" /> 启动
         </button>
         <template v-else>
-          <button class="btn btn-secondary btn-sm" type="button" @click="emit('stop')">
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            @click="emit('stop')"
+          >
             <Square :size="12" fill="currentColor" /> 停止
           </button>
-          <button class="btn btn-ghost btn-sm btn-icon" type="button" aria-label="重启" title="重启" @click="emit('restart')">
+          <button
+            class="btn btn-ghost btn-sm btn-icon"
+            type="button"
+            aria-label="重启"
+            title="重启"
+            @click="emit('restart')"
+          >
             <RotateCw :size="14" />
           </button>
         </template>
-        <button class="btn btn-ghost btn-sm btn-icon" type="button" aria-label="复制档案" title="复制档案" :disabled="isNew || saving" @click="emit('duplicate')">
+        <button
+          class="btn btn-ghost btn-sm btn-icon"
+          type="button"
+          aria-label="复制档案"
+          title="复制档案"
+          :disabled="isNew || saving"
+          @click="emit('duplicate')"
+        >
           <Copy :size="14" />
         </button>
-        <button class="btn btn-ghost btn-sm btn-icon danger-icon" type="button" aria-label="删除档案" title="删除档案" :disabled="isNew || saving" @click="emit('delete')">
+        <button
+          class="btn btn-ghost btn-sm btn-icon danger-icon"
+          type="button"
+          aria-label="删除档案"
+          title="删除档案"
+          :disabled="isNew || saving"
+          @click="emit('delete')"
+        >
           <Trash2 :size="14" />
         </button>
-        <button class="btn btn-primary btn-sm" type="button" :disabled="saving" @click="save">
+        <button
+          class="btn btn-primary btn-sm"
+          type="button"
+          :disabled="saving"
+          @click="save"
+        >
           <span v-if="saving" class="spinner" />
           <Save v-else :size="14" />
-          保存
+          {{ saving ? "正在保存…" : "保存" }}
         </button>
       </div>
     </header>
@@ -293,13 +341,28 @@ const sections = [
     <div v-if="statusError && runtime.state === 'error'" class="status-error">
       <TriangleAlert :size="14" />
       <span class="ellipsis">{{ statusError }}</span>
-      <button class="btn btn-ghost btn-sm" type="button" @click="emit('restart')">重试</button>
+      <button
+        class="btn btn-ghost btn-sm"
+        type="button"
+        @click="emit('restart')"
+      >
+        重试
+      </button>
     </div>
 
-    <nav class="tabs" aria-label="配置分区">
+    <nav
+      class="tabs"
+      role="tablist"
+      aria-label="配置分区"
+      @keydown="navigateTabs"
+    >
       <button
         v-for="section in sections"
         :key="section.id"
+        :id="'profile-tab-' + section.id"
+        :aria-selected="tab === section.id"
+        :tabindex="tab === section.id ? 0 : -1"
+        role="tab"
         type="button"
         class="tab"
         :class="{ active: tab === section.id }"
@@ -310,26 +373,103 @@ const sections = [
     </nav>
 
     <div class="editor-body">
-      <section v-if="tab === 'basic'" class="form-section">
+      <section
+        v-if="tab === 'basic'"
+        id="profile-panel-basic"
+        role="tabpanel"
+        aria-labelledby="profile-tab-basic"
+        tabindex="0"
+        class="form-section"
+      >
         <div class="form-section-head">
           <h3>连接身份</h3>
           <p>服务端地址、vkey 和连接方式来自 NPS 管理台客户端页面。</p>
         </div>
         <CommandFill v-if="isNew" @parsed="applyCommandProfile" />
         <div class="field-grid">
-          <FormField label="档案名称" required :error="errors.name" html-for="pf-name">
-            <input id="pf-name" v-model="draft.name" class="input" :class="{ 'has-error': errors.name }" placeholder="例如：公司跳板" maxlength="64" />
+          <FormField
+            label="档案名称"
+            required
+            :error="errors.name"
+            html-for="pf-name"
+          >
+            <input
+              id="pf-name"
+              v-model="draft.name"
+              class="input"
+              :class="{ 'has-error': errors.name }"
+              placeholder="例如：公司跳板"
+              maxlength="64"
+            />
           </FormField>
-          <FormField label="连接方式" required :error="errors.connType" html-for="pf-type">
+          <FormField
+            label="连接方式"
+            required
+            :error="errors.connType"
+            html-for="pf-type"
+          >
             <select id="pf-type" v-model="draft.connType" class="select">
+              <option value="auto">自动协商（auto）</option>
               <option value="tcp">TCP</option>
               <option value="tls">TLS</option>
               <option value="kcp">KCP</option>
               <option value="quic">QUIC</option>
               <option value="ws">WebSocket</option>
               <option value="wss">WebSocket + TLS</option>
+              <option value="http">HTTP</option>
+              <option value="https">HTTPS</option>
             </select>
           </FormField>
+          <div
+            v-if="showAdmitKey(draft) || showSubprotocol(draft)"
+            class="launch-options span-2"
+          >
+            <h3>launch 地址参数</h3>
+            <p>自动协商与 WebSocket 参数会继续保留在生成的 server_addr 中。</p>
+            <FormField
+              v-if="showSubprotocol(draft)"
+              label="WebSocket 子协议"
+              optional
+              html-for="pf-subprotocol"
+            >
+              <input
+                id="pf-subprotocol"
+                v-model="draft.subprotocol"
+                class="input mono"
+                placeholder="binary"
+                spellcheck="false"
+              />
+            </FormField>
+            <FormField
+              v-if="showAdmitKey(draft)"
+              label="准入密钥"
+              optional
+              html-for="pf-admitkey"
+              hint="保存在本机配置中，预览默认隐藏。"
+            >
+              <div class="input-affix">
+                <input
+                  id="pf-admitkey"
+                  v-model="draft.admitKey"
+                  class="input mono"
+                  :type="revealAdmitKey ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  spellcheck="false"
+                />
+                <button
+                  class="affix btn btn-ghost btn-sm btn-icon"
+                  type="button"
+                  :aria-label="revealAdmitKey ? '隐藏准入密钥' : '显示准入密钥'"
+                  @click="revealAdmitKey = !revealAdmitKey"
+                >
+                  <EyeOff v-if="revealAdmitKey" :size="15" /><Eye
+                    v-else
+                    :size="15"
+                  />
+                </button>
+              </div>
+            </FormField>
+          </div>
           <FormField
             class="span-2"
             label="服务端地址"
@@ -347,7 +487,14 @@ const sections = [
               spellcheck="false"
             />
           </FormField>
-          <FormField class="span-2" label="vkey" required :error="errors.vkey" html-for="pf-vkey" hint="保存在本地配置中，不会出现在启动参数里。">
+          <FormField
+            class="span-2"
+            label="vkey"
+            required
+            :error="errors.vkey"
+            html-for="pf-vkey"
+            hint="保存在本地配置中，不会出现在启动参数里。"
+          >
             <div class="input-affix">
               <input
                 id="pf-vkey"
@@ -359,14 +506,25 @@ const sections = [
                 spellcheck="false"
                 autocomplete="off"
               />
-              <button class="affix btn btn-ghost btn-sm btn-icon" type="button" :aria-label="revealKey ? '隐藏 vkey' : '显示 vkey'" @click="revealKey = !revealKey">
+              <button
+                class="affix btn btn-ghost btn-sm btn-icon"
+                type="button"
+                :aria-label="revealKey ? '隐藏 vkey' : '显示 vkey'"
+                @click="revealKey = !revealKey"
+              >
                 <EyeOff v-if="revealKey" :size="15" />
                 <Eye v-else :size="15" />
               </button>
             </div>
           </FormField>
           <FormField label="备注" optional html-for="pf-remark">
-            <input id="pf-remark" v-model="draft.remark" class="input" placeholder="可选，例如：办公区出口" maxlength="120" />
+            <input
+              id="pf-remark"
+              v-model="draft.remark"
+              class="input"
+              placeholder="可选，例如：办公区出口"
+              maxlength="120"
+            />
           </FormField>
           <FormField label="日志等级" html-for="pf-log">
             <select id="pf-log" v-model="draft.logLevel" class="select">
@@ -396,90 +554,257 @@ const sections = [
         </div>
       </section>
 
-      <section v-else-if="tab === 'network'" class="form-section">
+      <section
+        v-else-if="tab === 'network'"
+        id="profile-panel-network"
+        role="tabpanel"
+        aria-labelledby="profile-tab-network"
+        tabindex="0"
+        class="form-section"
+      >
         <div class="form-section-head">
           <h3>网络出口</h3>
           <p>代理、DNS、NTP 与断线参数。留空使用 npc 默认值。</p>
         </div>
         <div class="field-grid">
-          <FormField class="span-2" label="代理地址" optional :error="errors.proxyUrl" html-for="pf-proxy" hint="支持 socks5://、socks4://、http://、https://；留空直连。">
-            <input id="pf-proxy" v-model="draft.proxyUrl" class="input mono" :class="{ 'has-error': errors.proxyUrl }" placeholder="socks5://user:pass@127.0.0.1:1080" spellcheck="false" />
+          <FormField
+            class="span-2"
+            label="代理地址"
+            optional
+            :error="errors.proxyUrl"
+            html-for="pf-proxy"
+            hint="支持 socks5://、socks4://、http://、https://；留空直连。"
+          >
+            <input
+              id="pf-proxy"
+              v-model="draft.proxyUrl"
+              class="input mono"
+              :class="{ 'has-error': errors.proxyUrl }"
+              placeholder="socks5://user:pass@127.0.0.1:1080"
+              spellcheck="false"
+            />
           </FormField>
-          <FormField label="本地出口 IP" optional :error="errors.localIp" html-for="pf-localip" hint="多网卡时指定出站源地址。">
-            <input id="pf-localip" v-model="draft.localIp" class="input mono" placeholder="192.168.1.20" spellcheck="false" />
+          <FormField
+            label="本地出口 IP"
+            optional
+            :error="errors.localIp"
+            html-for="pf-localip"
+            hint="多网卡时指定出站源地址。"
+          >
+            <input
+              id="pf-localip"
+              v-model="draft.localIp"
+              class="input mono"
+              placeholder="192.168.1.20"
+              spellcheck="false"
+            />
           </FormField>
           <FormField label="DNS 服务器" optional html-for="pf-dns">
-            <input id="pf-dns" v-model="draft.dnsServer" class="input mono" placeholder="8.8.8.8" spellcheck="false" />
+            <input
+              id="pf-dns"
+              v-model="draft.dnsServer"
+              class="input mono"
+              placeholder="8.8.8.8"
+              spellcheck="false"
+            />
           </FormField>
           <FormField label="NTP 服务器" optional html-for="pf-ntp">
-            <input id="pf-ntp" v-model="draft.ntpServer" class="input mono" placeholder="pool.ntp.org" spellcheck="false" />
+            <input
+              id="pf-ntp"
+              v-model="draft.ntpServer"
+              class="input mono"
+              placeholder="pool.ntp.org"
+              spellcheck="false"
+            />
           </FormField>
-          <FormField label="NTP 间隔" optional html-for="pf-ntp-int" hint="分钟，0 表示使用默认。">
-            <input id="pf-ntp-int" v-model.number="draft.ntpInterval" class="input mono" type="number" min="0" max="1440" />
+          <FormField
+            label="NTP 间隔"
+            optional
+            html-for="pf-ntp-int"
+            hint="分钟，0 表示使用默认。"
+          >
+            <input
+              id="pf-ntp-int"
+              v-model.number="draft.ntpInterval"
+              class="input mono"
+              type="number"
+              min="0"
+              max="1440"
+            />
           </FormField>
-          <FormField label="断线超时" optional html-for="pf-timeout" hint="秒，0 使用 npc 默认值。">
-            <input id="pf-timeout" v-model.number="draft.disconnectTimeout" class="input mono" type="number" min="0" max="86400" />
+          <FormField
+            label="断线超时"
+            optional
+            html-for="pf-timeout"
+            hint="秒，0 使用 npc 默认值。"
+          >
+            <input
+              id="pf-timeout"
+              v-model.number="draft.disconnectTimeout"
+              class="input mono"
+              type="number"
+              min="0"
+              max="86400"
+            />
           </FormField>
         </div>
       </section>
 
-      <section v-else-if="tab === 'advanced'" class="form-section">
+      <section
+        v-else-if="tab === 'advanced'"
+        id="profile-panel-advanced"
+        role="tabpanel"
+        aria-labelledby="profile-tab-advanced"
+        tabindex="0"
+        class="form-section"
+      >
         <div class="form-section-head">
           <h3>传输与认证</h3>
           <p>除非服务端明确要求，否则保持默认即可。</p>
         </div>
         <div class="switch-grid">
           <div class="switch-row">
-            <span><strong>加密传输</strong><small>crypt=true，写入 npc.conf</small></span>
+            <span
+              ><strong>加密传输</strong
+              ><small>crypt=true，写入 npc.conf</small></span
+            >
             <ToggleSwitch v-model="cryptModel" label="加密传输" />
           </div>
           <div class="switch-row">
-            <span><strong>压缩传输</strong><small>compress=true，写入 npc.conf</small></span>
+            <span
+              ><strong>压缩传输</strong
+              ><small>compress=true，写入 npc.conf</small></span
+            >
             <ToggleSwitch v-model="compressModel" label="压缩传输" />
           </div>
           <div class="switch-row">
-            <span><strong>跳过 TLS 校验</strong><small>仅用于自签服务端，存在中间人风险</small></span>
+            <span
+              ><strong>跳过 TLS 校验</strong
+              ><small>仅用于自签服务端，存在中间人风险</small></span
+            >
             <ToggleSwitch v-model="skipVerifyModel" label="跳过 TLS 校验" />
           </div>
           <div class="switch-row">
-            <span><strong>禁用 P2P</strong><small>强制所有流量走服务端中转</small></span>
+            <span
+              ><strong>禁用 P2P</strong
+              ><small>强制所有流量走服务端中转</small></span
+            >
             <ToggleSwitch v-model="disableP2pModel" label="禁用 P2P" />
           </div>
         </div>
 
         <div class="field-grid">
-          <FormField label="最大连接数" optional html-for="pf-maxconn" hint="0 表示不限制。">
-            <input id="pf-maxconn" v-model.number="draft.maxConn" class="input mono" type="number" min="0" />
+          <FormField
+            label="最大连接数"
+            optional
+            html-for="pf-maxconn"
+            hint="0 表示不限制。"
+          >
+            <input
+              id="pf-maxconn"
+              v-model.number="draft.maxConn"
+              class="input mono"
+              type="number"
+              min="0"
+            />
           </FormField>
-          <FormField label="速率限制" optional html-for="pf-rate" hint="单位由 nps 解释，0 表示不限制。">
-            <input id="pf-rate" v-model.number="draft.rateLimit" class="input mono" type="number" min="0" />
+          <FormField
+            label="速率限制"
+            optional
+            html-for="pf-rate"
+            hint="单位由 nps 解释，0 表示不限制。"
+          >
+            <input
+              id="pf-rate"
+              v-model.number="draft.rateLimit"
+              class="input mono"
+              type="number"
+              min="0"
+            />
           </FormField>
-          <FormField label="流量限制" optional html-for="pf-flow" hint="0 表示不限制。">
-            <input id="pf-flow" v-model.number="draft.flowLimit" class="input mono" type="number" min="0" />
+          <FormField
+            label="流量限制"
+            optional
+            html-for="pf-flow"
+            hint="0 表示不限制。"
+          >
+            <input
+              id="pf-flow"
+              v-model.number="draft.flowLimit"
+              class="input mono"
+              type="number"
+              min="0"
+            />
           </FormField>
-          <FormField label="保活周期" optional html-for="pf-keepalive" hint="秒，0 使用 npc 默认值。">
-            <input id="pf-keepalive" v-model.number="draft.keepalive" class="input mono" type="number" min="0" />
+          <FormField
+            label="保活周期"
+            optional
+            html-for="pf-keepalive"
+            hint="秒，0 使用 npc 默认值。"
+          >
+            <input
+              id="pf-keepalive"
+              v-model.number="draft.keepalive"
+              class="input mono"
+              type="number"
+              min="0"
+            />
           </FormField>
           <FormField label="pprof 地址" optional html-for="pf-pprof">
-            <input id="pf-pprof" v-model="draft.pprofAddr" class="input mono" placeholder="127.0.0.1:6060" spellcheck="false" />
+            <input
+              id="pf-pprof"
+              v-model="draft.pprofAddr"
+              class="input mono"
+              placeholder="127.0.0.1:6060"
+              spellcheck="false"
+            />
           </FormField>
           <FormField label="socks / web 用户名" optional html-for="pf-webuser">
-            <input id="pf-webuser" v-model="draft.webUsername" class="input" placeholder="可选" autocomplete="off" />
+            <input
+              id="pf-webuser"
+              v-model="draft.webUsername"
+              class="input"
+              placeholder="可选"
+              autocomplete="off"
+            />
           </FormField>
           <FormField label="socks / web 密码" optional html-for="pf-webpass">
-            <input id="pf-webpass" v-model="draft.webPassword" class="input" type="password" placeholder="可选" autocomplete="new-password" />
+            <input
+              id="pf-webpass"
+              v-model="draft.webPassword"
+              class="input"
+              type="password"
+              placeholder="可选"
+              autocomplete="new-password"
+            />
           </FormField>
           <FormField label="Basic 认证用户名" optional html-for="pf-basicuser">
-            <input id="pf-basicuser" v-model="draft.basicUsername" class="input" placeholder="可选" autocomplete="off" />
+            <input
+              id="pf-basicuser"
+              v-model="draft.basicUsername"
+              class="input"
+              placeholder="可选"
+              autocomplete="off"
+            />
           </FormField>
           <FormField label="Basic 认证密码" optional html-for="pf-basicpass">
-            <input id="pf-basicpass" v-model="draft.basicPassword" class="input" type="password" placeholder="可选" autocomplete="new-password" />
+            <input
+              id="pf-basicpass"
+              v-model="draft.basicPassword"
+              class="input"
+              type="password"
+              placeholder="可选"
+              autocomplete="new-password"
+            />
           </FormField>
         </div>
 
         <div class="protocol-row">
           <div class="switch-row compact-row">
-            <span><strong>跟随 npc 默认协议</strong><small>一般不需要修改，旧服务端可能需要指定</small></span>
+            <span
+              ><strong>跟随 npc 默认协议</strong
+              ><small>一般不需要修改，旧服务端可能需要指定</small></span
+            >
             <ToggleSwitch v-model="protoAuto" label="跟随默认协议" />
           </div>
           <input
@@ -494,10 +819,20 @@ const sections = [
         </div>
       </section>
 
-      <section v-else-if="tab === 'extensions'" class="form-section">
+      <section
+        v-else-if="tab === 'extensions'"
+        id="profile-panel-extensions"
+        role="tabpanel"
+        aria-labelledby="profile-tab-extensions"
+        tabindex="0"
+        class="form-section"
+      >
         <div class="form-section-head">
           <h3>扩展配置</h3>
-          <p>原样透传给 npc.conf。适合网页、TCP/UDP、SOCKS5、P2P、文件服务和健康检查。</p>
+          <p>
+            原样透传给
+            npc.conf。适合网页、TCP/UDP、SOCKS5、P2P、文件服务和健康检查。
+          </p>
         </div>
 
         <FormField
@@ -507,7 +842,14 @@ const sections = [
           html-for="pf-extra-common"
           hint="每行 key=value；不能覆盖表单已管理的 server_addr、vkey 等键。"
         >
-          <textarea id="pf-extra-common" v-model="draft.extraCommon" class="textarea mono" rows="4" spellcheck="false" placeholder="remark=my-client" />
+          <textarea
+            id="pf-extra-common"
+            v-model="draft.extraCommon"
+            class="textarea mono"
+            rows="4"
+            spellcheck="false"
+            placeholder="remark=my-client"
+          />
         </FormField>
 
         <div class="snippet-row">
@@ -542,27 +884,50 @@ const sections = [
 
         <div class="extension-note">
           <WandSparkles :size="15" />
-          <p>扩展段落会在启动时发送给服务端；如果服务端已有同名隧道，可能会提示端口或域名被占用。</p>
+          <p>
+            扩展段落会在启动时发送给服务端；如果服务端已有同名隧道，可能会提示端口或域名被占用。
+          </p>
         </div>
       </section>
 
-      <section v-else class="form-section preview-section">
+      <section
+        v-else
+        id="profile-panel-preview"
+        role="tabpanel"
+        aria-labelledby="profile-tab-preview"
+        tabindex="0"
+        class="form-section preview-section"
+      >
         <div class="form-section-head">
           <h3>配置预览</h3>
           <p>预览基于已保存的配置；修改后先保存再刷新。</p>
         </div>
         <div class="preview-toolbar">
           <div class="row">
-            <button class="btn btn-ghost btn-sm" type="button" @click="revealPreview = !revealPreview">
+            <button
+              class="btn btn-ghost btn-sm"
+              type="button"
+              @click="revealPreview = !revealPreview"
+            >
               <EyeOff v-if="revealPreview" :size="13" />
               <Eye v-else :size="13" />
-              {{ revealPreview ? '隐藏密钥' : '显示密钥' }}
+              {{ revealPreview ? "隐藏密钥" : "显示密钥" }}
             </button>
-            <button class="btn btn-ghost btn-sm" type="button" :disabled="previewLoading" @click="loadPreview">
+            <button
+              class="btn btn-ghost btn-sm"
+              type="button"
+              :disabled="previewLoading"
+              @click="previewRevision++"
+            >
               <RotateCw :size="13" /> 刷新
             </button>
           </div>
-          <button class="btn btn-secondary btn-sm" type="button" :disabled="isNew" @click="emit('exportConfig')">
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            :disabled="isNew"
+            @click="emit('exportConfig')"
+          >
             <Download :size="13" /> 导出配置
           </button>
         </div>
@@ -570,13 +935,18 @@ const sections = [
           <FileCode2 :size="22" />
           <p>保存档案后即可预览生成的 npc.conf。</p>
         </div>
-        <div v-else-if="previewError" class="notice notice-error">{{ previewError }}</div>
+        <div v-else-if="previewError" class="notice notice-error">
+          {{ previewError }}
+        </div>
         <div v-else-if="previewLoading" class="preview-empty">
           <span class="spinner" /> 正在生成配置…
         </div>
         <template v-else-if="preview">
           <CodeBlock :code="preview.content" title="npc.conf" />
-          <CodeBlock :code="preview.command" title="启动命令（含配置路径，不含 vkey）" />
+          <CodeBlock
+            :code="preview.command"
+            title="启动命令（含配置路径，不含 vkey）"
+          />
           <p class="hint mono">{{ preview.path }}</p>
         </template>
       </section>
@@ -584,13 +954,20 @@ const sections = [
 
     <footer class="editor-foot">
       <div class="row">
-        <span class="hint">{{ isNew ? '保存后会生成独立的 npc.conf。' : '密钥仅保存在本机配置目录。' }}</span>
+        <span class="hint">{{
+          isNew ? "保存后会生成独立的 npc.conf。" : "密钥仅保存在本机配置目录。"
+        }}</span>
       </div>
       <div class="row">
-        <button class="btn btn-primary" type="button" :disabled="saving" @click="save">
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="saving"
+          @click="save"
+        >
           <span v-if="saving" class="spinner" />
           <Save v-else :size="14" />
-          保存配置
+          {{ saving ? "正在保存…" : "保存配置" }}
         </button>
       </div>
     </footer>
@@ -633,7 +1010,7 @@ const sections = [
 
 .dirty-mark {
   color: var(--warn);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -655,10 +1032,10 @@ const sections = [
   align-items: center;
   gap: 8px;
   padding: 9px 22px;
-  border-bottom: 1px solid rgba(255, 125, 136, 0.18);
+  border-bottom: 1px solid var(--error-border);
   background: var(--error-soft);
   color: var(--error);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .status-error span {
@@ -696,13 +1073,13 @@ const sections = [
 }
 
 .tab.active::after {
-  content: '';
+  content: "";
   position: absolute;
   left: 9px;
   right: 9px;
   bottom: 0;
   height: 2px;
-  border-radius: 2px;
+  border-radius: 0;
   background: var(--accent);
 }
 
@@ -727,7 +1104,27 @@ const sections = [
 .form-section-head p {
   margin-top: 3px;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: 13px;
+}
+
+.launch-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-soft);
+}
+.launch-options h3 {
+  grid-column: 1 / -1;
+  font-size: 13px;
+}
+.launch-options p {
+  grid-column: 1 / -1;
+  color: var(--text-2);
+  font-size: 12px;
+  margin-top: -8px;
 }
 
 .switch-grid {
@@ -748,7 +1145,7 @@ const sections = [
   cursor: pointer;
 }
 
-[data-theme='light'] .switch-row {
+[data-theme="light"] .switch-row {
   background: var(--surface-2);
 }
 
@@ -759,13 +1156,13 @@ const sections = [
 }
 
 .switch-row strong {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .switch-row small {
   color: var(--text-3);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -798,7 +1195,7 @@ const sections = [
   border-radius: var(--radius-sm);
   background: var(--accent-2-soft);
   color: var(--accent-2);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -832,7 +1229,7 @@ const sections = [
 
 .notice-error {
   padding: 10px 12px;
-  border: 1px solid rgba(255, 125, 136, 0.22);
+  border: 1px solid var(--error-border);
   border-radius: var(--radius-sm);
   background: var(--error-soft);
   color: var(--error);
@@ -849,12 +1246,11 @@ const sections = [
   gap: 16px;
   padding: 13px 22px;
   border-top: 1px solid var(--border);
-  background: rgba(15, 23, 32, 0.94);
-  backdrop-filter: blur(12px);
+  background: var(--surface);
 }
 
-[data-theme='light'] .editor-foot {
-  background: rgba(255, 255, 255, 0.94);
+[data-theme="light"] .editor-foot {
+  background: var(--surface);
 }
 
 @media (max-width: 900px) {
@@ -863,6 +1259,9 @@ const sections = [
   }
 
   .switch-grid {
+    grid-template-columns: 1fr;
+  }
+  .launch-options {
     grid-template-columns: 1fr;
   }
 

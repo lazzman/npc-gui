@@ -119,11 +119,33 @@ func TestStoreCorruptProfiles(t *testing.T) {
 func TestStoreDefaults(t *testing.T) {
 	s, _ := New(t.TempDir())
 	settings := s.Settings()
-	if settings.MaxLogLines != 5000 || settings.Theme != "dark" || settings.DefaultLogLevel != "info" {
+	if settings.MaxLogLines != 5000 || settings.Theme != "system" || settings.DefaultLogLevel != "info" {
 		t.Fatalf("unexpected defaults: %+v", settings)
 	}
 	data, err := json.Marshal(settings)
 	if err != nil || len(data) == 0 {
 		t.Fatalf("settings not marshalable: %v", err)
+	}
+}
+
+func TestThemeModesRoundTrip(t *testing.T) {
+	for _, mode := range []string{"system", "light", "dark"} {
+		dir := t.TempDir()
+		store, err := New(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings := store.Settings()
+		settings.Theme = mode
+		if _, err := store.SaveSettings(settings); err != nil {
+			t.Fatal(err)
+		}
+		reloaded, err := New(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reloaded.Settings().Theme != mode {
+			t.Errorf("theme = %q, want %q", reloaded.Settings().Theme, mode)
+		}
 	}
 }
