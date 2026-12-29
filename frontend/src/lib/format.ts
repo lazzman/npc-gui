@@ -59,8 +59,55 @@ export function formatBytes(bytes?: number): string {
 }
 
 export function formatPercent(value?: number): string {
-  if (!value) return '0%'
+  if (!value || value <= 0) return '0%'
+  if (value >= 100) return '100%'
   return value.toFixed(value >= 10 ? 0 : 1) + '%'
+}
+
+export function formatSpeed(bytesPerSec?: number): string {
+  if (!bytesPerSec || bytesPerSec <= 0) return ''
+  return formatBytes(bytesPerSec) + '/s'
+}
+
+export function formatEta(
+  received?: number,
+  total?: number,
+  bytesPerSec?: number,
+): string {
+  if (!total || total <= 0 || !bytesPerSec || bytesPerSec <= 0) return ''
+  const remaining = total - (received || 0)
+  if (remaining <= 0) return '即将完成'
+  const seconds = Math.ceil(remaining / bytesPerSec)
+  if (seconds < 60) return '剩余 ' + seconds + ' 秒'
+  const mins = Math.floor(seconds / 60)
+  const secs = seconds % 60
+  if (mins < 60) {
+    return secs > 0 ? `剩余 ${mins} 分 ${secs} 秒` : `剩余 ${mins} 分钟`
+  }
+  const hours = Math.floor(mins / 60)
+  const remMins = mins % 60
+  return `剩余 ${hours} 小时 ${remMins} 分`
+}
+
+export function isValidSha256(value?: string): boolean {
+  const clean = (value || '').trim().toLowerCase().replace(/^sha256:/, '')
+  return /^[0-9a-f]{64}$/.test(clean)
+}
+
+export function compareSemver(a?: string, b?: string): number {
+  const parse = (raw?: string): bigint[] => {
+    const clean = (raw || '').trim().replace(/^v/i, '').split(/[-+]/)[0]
+    return clean.split('.').map((part) => (/^\d+$/.test(part) ? BigInt(part) : 0n))
+  }
+  const pa = parse(a)
+  const pb = parse(b)
+  const len = Math.max(pa.length, pb.length)
+  for (let i = 0; i < len; i++) {
+    const av = pa[i] ?? 0n
+    const bv = pb[i] ?? 0n
+    if (av !== bv) return av < bv ? -1 : 1
+  }
+  return 0
 }
 
 export function hostOnly(server?: string): string {

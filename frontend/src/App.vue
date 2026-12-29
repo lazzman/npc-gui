@@ -48,10 +48,10 @@ function subscribe(): void {
       if (res.candidates) app.binaryCandidates = res.candidates;
     }),
     onBackendEvent<UpdateStateInfo>("update:state", (state) => {
-      app.update = state;
+      app.setUpdateState(state);
     }),
     onBackendEvent<UpdateProgress>("update:progress", (progress) => {
-      app.updateProgress = progress;
+      app.setUpdateProgress(progress);
     }),
     onBackendEvent<Settings>("settings:changed", (settings) => {
       app.settings = { ...settings };

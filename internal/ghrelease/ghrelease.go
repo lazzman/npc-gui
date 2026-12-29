@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"npc-gui/internal/buildinfo"
@@ -53,10 +54,26 @@ func (r *Release) AssetByName(name string) *Asset {
 
 // Client talks to the GitHub Releases API.
 type Client struct {
-	Repo         string
-	APIBase      string
-	HTTP         *http.Client
-	MirrorPrefix string
+	Repo            string
+	APIBase         string
+	HTTP            *http.Client
+	DownloadHTTP    *http.Client
+	MirrorPrefix    string
+	ReadIdleTimeout time.Duration
+	OnVerify        func()
+}
+
+func newDownloadTransport() *http.Transport {
+	if base, ok := http.DefaultTransport.(*http.Transport); ok && base != nil {
+		tr := base.Clone()
+		tr.ResponseHeaderTimeout = 30 * time.Second
+		tr.TLSHandshakeTimeout = 15 * time.Second
+		return tr
+	}
+	return &http.Transport{
+		ResponseHeaderTimeout: 30 * time.Second,
+		TLSHandshakeTimeout:   15 * time.Second,
+	}
 }
 
 // NewClient creates a GitHub release client for owner/repo.
@@ -67,6 +84,10 @@ func NewClient(repo string) *Client {
 		HTTP: &http.Client{
 			Timeout: 30 * time.Second,
 		},
+		DownloadHTTP: &http.Client{
+			Transport: newDownloadTransport(),
+		},
+		ReadIdleTimeout: 60 * time.Second,
 	}
 }
 
@@ -82,6 +103,13 @@ func (c *Client) httpClient() *http.Client {
 		return c.HTTP
 	}
 	return http.DefaultClient
+}
+
+func (c *Client) downloadClient() *http.Client {
+	if c.DownloadHTTP != nil {
+		return c.DownloadHTTP
+	}
+	return c.httpClient()
 }
 
 // Latest fetches the latest stable release.
@@ -126,16 +154,26 @@ func (c *Client) Latest(ctx context.Context) (*Release, error) {
 
 // Download fetches an asset into dest and verifies its SHA-256.
 func (c *Client) Download(ctx context.Context, asset Asset, dest string, expectedSHA string, progress func(received, total int64)) (string, error) {
+	rawExpected := strings.TrimSpace(expectedSHA)
+	if rawExpected == "" {
+		rawExpected = strings.TrimSpace(asset.Digest)
+	}
+	expected := NormalizeSHA256(expectedSHA, asset.Digest)
+	if rawExpected != "" && expected == "" {
+		return "", fmt.Errorf("SHA-256 摘要格式无效")
+	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 		return "", err
 	}
 	downloadURL := c.publicURL(asset.BrowserDownloadURL)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+	reqCtx, cancelReq := context.WithCancel(ctx)
+	defer cancelReq()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, downloadURL, nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("User-Agent", "npc-gui/"+buildinfo.Version)
-	resp, err := c.httpClient().Do(req)
+	resp, err := c.downloadClient().Do(req)
 	if err != nil {
 		return "", fmt.Errorf("下载失败：%w", err)
 	}
@@ -153,12 +191,31 @@ func (c *Client) Download(ctx context.Context, asset Asset, dest string, expecte
 	if total <= 0 {
 		total = asset.Size
 	}
+	if progress != nil {
+		progress(0, total)
+	}
+
+	var idleTimedOut atomic.Bool
+	idleTimeout := c.ReadIdleTimeout
+	var idleTimer *time.Timer
+	if idleTimeout > 0 {
+		idleTimer = time.AfterFunc(idleTimeout, func() {
+			idleTimedOut.Store(true)
+			cancelReq()
+			_ = resp.Body.Close()
+		})
+		defer idleTimer.Stop()
+	}
+
 	buf := make([]byte, 128*1024)
 	var received int64
 	lastReport := time.Now()
 	for {
 		n, readErr := resp.Body.Read(buf)
 		if n > 0 {
+			if idleTimer != nil {
+				idleTimer.Reset(idleTimeout)
+			}
 			chunk := buf[:n]
 			if _, err := file.Write(chunk); err != nil {
 				file.Close()
@@ -167,7 +224,7 @@ func (c *Client) Download(ctx context.Context, asset Asset, dest string, expecte
 			}
 			_, _ = hasher.Write(chunk)
 			received += int64(n)
-			if progress != nil && time.Since(lastReport) > 100*time.Millisecond {
+			if progress != nil && time.Since(lastReport) >= 100*time.Millisecond {
 				lastReport = time.Now()
 				progress(received, total)
 			}
@@ -178,8 +235,14 @@ func (c *Client) Download(ctx context.Context, asset Asset, dest string, expecte
 		if readErr != nil {
 			file.Close()
 			_ = os.Remove(tmp)
+			if idleTimedOut.Load() {
+				return "", fmt.Errorf("下载超时：长时间未收到数据")
+			}
 			return "", fmt.Errorf("下载中断：%w", readErr)
 		}
+	}
+	if idleTimer != nil {
+		idleTimer.Stop()
 	}
 	if err := file.Sync(); err != nil {
 		file.Close()
@@ -191,10 +254,16 @@ func (c *Client) Download(ctx context.Context, asset Asset, dest string, expecte
 		return "", err
 	}
 	if progress != nil {
-		progress(received, received)
+		finalTotal := total
+		if received > finalTotal {
+			finalTotal = received
+		}
+		progress(received, finalTotal)
+	}
+	if c.OnVerify != nil {
+		c.OnVerify()
 	}
 	sum := hex.EncodeToString(hasher.Sum(nil))
-	expected := normalizeSHA(expectedSHA, asset.Digest)
 	if expected != "" && !strings.EqualFold(expected, sum) {
 		_ = os.Remove(tmp)
 		return "", fmt.Errorf("SHA-256 校验失败：期望 %s，实际 %s", expected, sum)
@@ -217,7 +286,8 @@ func (c *Client) publicURL(raw string) string {
 	return prefix + raw
 }
 
-func normalizeSHA(values ...string) string {
+// NormalizeSHA256 returns the first valid 64-character lowercase hex SHA-256 digest.
+func NormalizeSHA256(values ...string) string {
 	for _, v := range values {
 		v = strings.TrimSpace(v)
 		v = strings.TrimPrefix(strings.ToLower(v), "sha256:")

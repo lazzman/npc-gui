@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCompareVersions(t *testing.T) {
@@ -75,5 +76,51 @@ func TestAssetByName(t *testing.T) {
 	rel := &Release{Assets: []Asset{{Name: "a"}, {Name: "b"}}}
 	if rel.AssetByName("b") == nil || rel.AssetByName("c") != nil {
 		t.Fatal("asset lookup failed")
+	}
+}
+
+func TestDownloadRejectsMalformedSHAAndTriggersOnVerify(t *testing.T) {
+	payload := []byte("asset-bytes")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+
+	client := NewClient("example/repo")
+	asset := Asset{Name: "file", Size: int64(len(payload)), BrowserDownloadURL: server.URL + "/file"}
+
+	// Non-empty malformed SHA-256 must fail instead of silently skipping verification.
+	if _, err := client.Download(context.Background(), asset, filepath.Join(t.TempDir(), "bad"), "not-valid-hex", nil); err == nil {
+		t.Fatal("expected malformed SHA-256 to be rejected")
+	}
+
+	// OnVerify must fire before hash mismatch fails.
+	verifiedCalled := false
+	client.OnVerify = func() { verifiedCalled = true }
+	if _, err := client.Download(context.Background(), asset, filepath.Join(t.TempDir(), "mismatch"), strings.Repeat("b", 64), nil); err == nil {
+		t.Fatal("expected mismatch error")
+	}
+	if !verifiedCalled {
+		t.Fatal("expected OnVerify callback to run before checksum mismatch")
+	}
+}
+
+func TestDownloadReadIdleTimeout(t *testing.T) {
+	stalled := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("chunk"))
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		<-r.Context().Done()
+	}))
+	defer stalled.Close()
+
+	client := NewClient("example/repo")
+	client.ReadIdleTimeout = 150 * time.Millisecond
+	asset := Asset{Name: "stall", BrowserDownloadURL: stalled.URL + "/stall"}
+	_, err := client.Download(context.Background(), asset, filepath.Join(t.TempDir(), "stall"), "", nil)
+	if err == nil || !strings.Contains(err.Error(), "超时") {
+		t.Fatalf("expected idle timeout error, got %v", err)
 	}
 }

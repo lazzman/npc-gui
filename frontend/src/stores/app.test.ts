@@ -165,4 +165,99 @@ describe("app store", () => {
     expect(app.refreshing).toBe(false);
     expect(profiles.items.map((p) => p.name)).toEqual(["stale", "fresh"]);
   });
+
+  it("keeps activeUpdateProgress synchronized with update:progress events and clears it on state exit", () => {
+    const app = useAppStore();
+    app.setUpdateState({
+      seq: 1,
+      state: "downloading",
+      currentVersion: "0.1.2",
+      progress: { seq: 1, stage: "准备下载", received: 0, total: 1000, percent: 0 },
+    });
+    expect(app.activeUpdateProgress?.percent).toBe(0);
+
+    app.setUpdateProgress({
+      seq: 2,
+      stage: "下载更新",
+      received: 600,
+      total: 1000,
+      percent: 60,
+      bytesPerSec: 200,
+    });
+    expect(app.activeUpdateProgress?.percent).toBe(60);
+    expect(app.update.progress?.received).toBe(600);
+    expect(app.activeUpdateProgress?.bytesPerSec).toBe(200);
+
+    // Out-of-order older snapshot must not regress progress or state.
+    app.setUpdateState({
+      seq: 1,
+      state: "downloading",
+      currentVersion: "0.1.2",
+      progress: { seq: 1, stage: "准备下载", received: 0, total: 1000, percent: 0 },
+    });
+    expect(app.activeUpdateProgress?.percent).toBe(60);
+
+    app.setUpdateState({
+      seq: 3,
+      state: "ready",
+      currentVersion: "0.1.2",
+      stagedVersion: "0.1.3",
+    });
+    expect(app.activeUpdateProgress).toBeNull();
+
+    // Older downloading snapshot arriving after ready must be ignored.
+    app.setUpdateState({
+      seq: 2,
+      state: "downloading",
+      currentVersion: "0.1.2",
+      progress: { seq: 2, stage: "下载更新", received: 600, total: 1000, percent: 60 },
+    });
+    expect(app.update.state).toBe("ready");
+
+    // Progress event arriving while not downloading must be ignored and not advance seq.
+    app.setUpdateProgress({
+      seq: 99,
+      stage: "下载更新",
+      received: 900,
+      total: 1000,
+      percent: 90,
+    });
+    expect(app.activeUpdateProgress).toBeNull();
+    expect(app.update.state).toBe("ready");
+
+    // A state event with seq=4 must still be accepted because seq=99 was ignored.
+    app.setUpdateState({
+      seq: 4,
+      state: "idle",
+      currentVersion: "0.1.3",
+      canDownload: false,
+    });
+    expect(app.update.state).toBe("idle");
+    expect(app.canDownloadUpdate).toBe(false);
+  });
+
+  it("triggers onNeedsStop only on busy_profiles code in applyUpdate", async () => {
+    const app = useAppStore();
+    const onNeedsStop = vi.fn();
+    vi.spyOn(backend, "applyAppUpdate").mockResolvedValue({
+      ok: false,
+      code: "busy_profiles",
+      message: "请先停止所有连接再更新",
+    });
+
+    const ok = await app.applyUpdate(false, onNeedsStop);
+    expect(ok).toBe(false);
+    expect(onNeedsStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("displays one-time toast when bootstrap carries lastUpdateResult", async () => {
+    const app = useAppStore();
+    const boot = makeBootstrap(["hq"]);
+    boot.lastUpdateResult = { ok: true, message: "客户端已更新至 v0.1.3" };
+    vi.spyOn(backend, "getBootstrap").mockResolvedValue(boot);
+    vi.spyOn(backend, "getAllRecentLogs").mockResolvedValue([]);
+
+    await app.load();
+    expect(app.toasts.some((t) => t.level === "success" && t.message === "客户端已更新至 v0.1.3")).toBe(true);
+  });
 });

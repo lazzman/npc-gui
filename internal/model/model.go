@@ -223,15 +223,23 @@ type AppInfo struct {
 
 // Bootstrap is the single snapshot requested by the frontend at startup.
 type Bootstrap struct {
-	App              AppInfo         `json:"app"`
-	Profiles         []Profile       `json:"profiles"`
-	Runtimes         []RuntimeInfo   `json:"runtimes"`
-	Settings         Settings        `json:"settings"`
-	Binary           *BinaryInfo     `json:"binary,omitempty"`
-	BinaryCandidates []BinaryInfo    `json:"binaryCandidates"`
-	Update           UpdateStateInfo `json:"update"`
-	Warnings         []string        `json:"warnings"`
-	FirstRun         bool            `json:"firstRun"`
+	App              AppInfo             `json:"app"`
+	Profiles         []Profile           `json:"profiles"`
+	Runtimes         []RuntimeInfo       `json:"runtimes"`
+	Settings         Settings            `json:"settings"`
+	Binary           *BinaryInfo         `json:"binary,omitempty"`
+	BinaryCandidates []BinaryInfo        `json:"binaryCandidates"`
+	Update           UpdateStateInfo     `json:"update"`
+	LastUpdateResult *UpdateResultNotice `json:"lastUpdateResult,omitempty"`
+	Warnings         []string            `json:"warnings"`
+	FirstRun         bool                `json:"firstRun"`
+}
+
+// UpdateResultNotice describes the outcome of the previous in-app update restart.
+type UpdateResultNotice struct {
+	OK         bool   `json:"ok"`
+	Message    string `json:"message"`
+	FinishedAt int64  `json:"finishedAt,omitempty"`
 }
 
 // ConfigPreview is the generated npc.conf and its launch command.
@@ -271,6 +279,7 @@ type UpdateInfo struct {
 
 // UpdateProgress describes a running download.
 type UpdateProgress struct {
+	Seq         uint64  `json:"seq,omitempty"`
 	Stage       string  `json:"stage"`
 	Received    int64   `json:"received"`
 	Total       int64   `json:"total"`
@@ -280,6 +289,7 @@ type UpdateProgress struct {
 
 // UpdateStateInfo is the current state of the application updater.
 type UpdateStateInfo struct {
+	Seq            uint64          `json:"seq,omitempty"`
 	State          string          `json:"state"`
 	CurrentVersion string          `json:"currentVersion"`
 	Latest         *UpdateInfo     `json:"latest,omitempty"`
@@ -287,6 +297,8 @@ type UpdateStateInfo struct {
 	Error          string          `json:"error,omitempty"`
 	CheckedAt      int64           `json:"checkedAt,omitempty"`
 	StagedVersion  string          `json:"stagedVersion,omitempty"`
+	Canceling      bool            `json:"canceling,omitempty"`
+	CanDownload    bool            `json:"canDownload"`
 }
 
 // UpdateApplyResult describes the outcome of staging an update for restart.

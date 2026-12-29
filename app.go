@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -170,6 +171,32 @@ func (a *App) bootstrapAsync() {
 	a.detectBinary(ctx)
 	a.startAutoProfiles()
 	a.checkUpdateIfStale(ctx)
+}
+
+func (a *App) consumeLastUpdateResult() *model.UpdateResultNotice {
+	if a.updater == nil {
+		return nil
+	}
+	res, err := a.updater.ConsumeLastResult()
+	if err != nil || res == nil {
+		return nil
+	}
+	if res.OK {
+		return &model.UpdateResultNotice{
+			OK:         true,
+			Message:    "客户端已更新至 v" + buildinfo.Version,
+			FinishedAt: res.FinishedAt,
+		}
+	}
+	msg := strings.TrimSpace(res.Message)
+	if msg == "" {
+		msg = "自动更新未完成"
+	}
+	return &model.UpdateResultNotice{
+		OK:         false,
+		Message:    "上次自动更新未完成：" + msg,
+		FinishedAt: res.FinishedAt,
+	}
 }
 
 func (a *App) currentSettings() model.Settings {
@@ -366,8 +393,13 @@ func (a *App) GetBootstrap() model.Bootstrap {
 	if a.updater != nil {
 		upd = a.updater.State()
 	}
+	lastUpdateResult := a.consumeLastUpdateResult()
 	if candidates == nil {
 		candidates = []model.BinaryInfo{}
+	}
+	repo := buildinfo.Repo
+	if repo == "" && a.updater != nil {
+		repo = a.updater.Repo()
 	}
 	firstRun := len(profiles) == 0 || binary == nil
 	return model.Bootstrap{
@@ -376,7 +408,7 @@ func (a *App) GetBootstrap() model.Bootstrap {
 			Version:       buildinfo.Version,
 			Commit:        buildinfo.Commit,
 			BuildDate:     buildinfo.BuildDate,
-			Repo:          buildinfo.Repo,
+			Repo:          repo,
 			OS:            runtime.GOOS,
 			Arch:          runtime.GOARCH,
 			UpdateEnabled: a.updater != nil && a.updater.Enabled(),
@@ -388,6 +420,7 @@ func (a *App) GetBootstrap() model.Bootstrap {
 		Binary:           binary,
 		BinaryCandidates: candidates,
 		Update:           upd,
+		LastUpdateResult: lastUpdateResult,
 		Warnings:         warnings,
 		FirstRun:         firstRun,
 	}
@@ -1068,7 +1101,11 @@ func (a *App) DownloadAppUpdate() UpdateStateResult {
 	state, err := a.updater.Download(ctx)
 	res := model.OKResult()
 	if err != nil {
-		res = model.FailResult("update_download", err.Error())
+		if errors.Is(err, context.Canceled) {
+			res = model.FailResult("canceled", "已取消下载")
+		} else {
+			res = model.FailResult("update_download", err.Error())
+		}
 	}
 	return UpdateStateResult{State: state, Result: res}
 }
@@ -1111,7 +1148,7 @@ func (a *App) ApplyAppUpdate(stopAll bool) UpdateActionResult {
 			}
 		}
 	} else if a.manager != nil && a.manager.RunningCount() > 0 {
-		return UpdateActionResult{Message: "请先停止所有连接再更新"}
+		return UpdateActionResult{Code: "busy_profiles", Message: "请先停止所有连接再更新"}
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -1163,10 +1200,14 @@ func (a *App) OpenExternal(raw string) model.OperationResult {
 
 // OpenReleasePage opens the client GitHub release page.
 func (a *App) OpenReleasePage() model.OperationResult {
-	if buildinfo.Repo == "" {
+	repo := buildinfo.Repo
+	if repo == "" && a.updater != nil {
+		repo = a.updater.Repo()
+	}
+	if repo == "" {
 		return model.FailResult("no_repo", "开发构建没有关联 GitHub 仓库")
 	}
-	wailsRuntime.BrowserOpenURL(a.baseContext(), "https://github.com/"+buildinfo.Repo+"/releases")
+	wailsRuntime.BrowserOpenURL(a.baseContext(), "https://github.com/"+repo+"/releases")
 	return model.OKResult()
 }
 

@@ -48,8 +48,11 @@ jobs:
       - name: Build
         working-directory: frontend
         run: pnpm build
+      - name: Test release resolver
+        run: node --test scripts/resolve-release.test.mjs
 
   build:
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[skip release]') || contains(github.event.head_commit.message, '[no release]') || contains(github.event.head_commit.message, '[release skip]')
     strategy:
       fail-fast: false
       matrix:

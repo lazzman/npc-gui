@@ -1,6 +1,7 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { backend, errorMessage } from "@/lib/backend";
+import { compareSemver, isValidSha256 } from "@/lib/format";
 import {
   readThemePreference,
   rememberThemePreference,
@@ -57,6 +58,7 @@ export const useAppStore = defineStore("app", () => {
   const binaryDownloading = ref(false);
   const update = ref<UpdateStateInfo>({ state: "idle", currentVersion: "dev" });
   const updateProgress = ref<UpdateProgress | null>(null);
+  let lastUpdateSeq = 0;
   const warnings = ref<string[]>([]);
   const toasts = ref<Toast[]>([]);
   const closeRequest = ref<number | null>(null);
@@ -71,6 +73,38 @@ export const useAppStore = defineStore("app", () => {
     () => update.value.state === "available" || update.value.state === "ready",
   );
   const updateReady = computed(() => update.value.state === "ready");
+  const updateDownloading = computed(
+    () => update.value.state === "downloading",
+  );
+  const updateCanceling = computed(
+    () =>
+      update.value.state === "downloading" &&
+      Boolean(
+        update.value.canceling ||
+          (updateProgress.value || update.value.progress)?.stage === "正在取消",
+      ),
+  );
+  const updateApplying = computed(() => update.value.state === "applying");
+  const activeUpdateProgress = computed(
+    () => updateProgress.value || update.value.progress || null,
+  );
+  const canDownloadUpdate = computed(() => {
+    if (typeof update.value.canDownload === "boolean") {
+      return update.value.canDownload;
+    }
+    if (
+      update.value.state === "disabled" ||
+      appInfo.value?.updateEnabled === false
+    ) {
+      return false;
+    }
+    const latest = update.value.latest;
+    if (!latest?.version || !latest.assetName || !latest.downloadUrl) {
+      return false;
+    }
+    if (!isValidSha256(latest.sha256)) return false;
+    return compareSemver(latest.version, version.value) > 0;
+  });
   const needsSetup = computed(() => {
     const profiles = useProfilesStore();
     return !binary.value?.path && profiles.items.length === 0;
@@ -140,7 +174,7 @@ export const useAppStore = defineStore("app", () => {
     rememberThemePreference(settings.value.theme);
     binary.value = data.binary ?? null;
     binaryCandidates.value = data.binaryCandidates ?? [];
-    update.value = data.update;
+    setUpdateState(data.update);
     warnings.value = data.warnings ?? [];
     firstRun.value = data.firstRun;
     useProfilesStore().setAll(data.profiles ?? []);
@@ -153,6 +187,12 @@ export const useAppStore = defineStore("app", () => {
     try {
       const data = await backend.getBootstrap();
       applyBootstrap(data);
+      if (data.lastUpdateResult?.message) {
+        toast(
+          data.lastUpdateResult.ok ? "success" : "warn",
+          data.lastUpdateResult.message,
+        );
+      }
       const recent = await backend.getAllRecentLogs(400);
       useLogsStore().hydrate(recent);
       bootstrapped.value = true;
@@ -339,28 +379,97 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
+  function setUpdateState(next: UpdateStateInfo): boolean {
+    const incomingSeq = next.seq ?? 0;
+    if (incomingSeq > 0 && incomingSeq < lastUpdateSeq) {
+      return false;
+    }
+    if (incomingSeq > 0) {
+      lastUpdateSeq = incomingSeq;
+    }
+    update.value = next;
+    if (next.state === "downloading" && next.progress) {
+      const progSeq = next.progress.seq ?? 0;
+      if (progSeq === 0 || progSeq >= lastUpdateSeq) {
+        if (progSeq > 0) lastUpdateSeq = progSeq;
+        updateProgress.value = next.progress;
+      }
+    } else {
+      updateProgress.value = null;
+    }
+    return true;
+  }
+
+  function setUpdateProgress(progress: UpdateProgress): void {
+    if (update.value.state !== "downloading") {
+      return;
+    }
+    const incomingSeq = progress.seq ?? 0;
+    if (incomingSeq > 0 && incomingSeq < lastUpdateSeq) {
+      return;
+    }
+    if (incomingSeq > 0) {
+      lastUpdateSeq = incomingSeq;
+    }
+    updateProgress.value = progress;
+    update.value = {
+      ...update.value,
+      seq: incomingSeq > 0 ? incomingSeq : update.value.seq,
+      canceling: progress.stage === "正在取消" ? true : update.value.canceling,
+      progress,
+    };
+  }
+
   async function checkUpdate(force = true): Promise<void> {
     try {
       const res = await backend.checkAppUpdate(force);
-      update.value = res.state;
-      if (!res.result.ok) toast("warn", "检查更新失败", res.result.message);
-      else if (res.state.state === "idle") toast("success", "当前已是最新版本");
+      const applied = setUpdateState(res.state);
+      const shown = applied ? res.state : update.value;
+      if (!res.result.ok) {
+        toast("warn", "检查更新失败", res.result.message);
+      } else if (shown.state === "downloading" || shown.state === "checking") {
+        return;
+      } else if (shown.state === "idle") {
+        toast("success", "当前已是最新版本");
+      } else if (force && shown.state === "available" && shown.latest) {
+        toast("info", "发现新版本 v" + shown.latest.version);
+      } else if (force && shown.state === "ready") {
+        toast(
+          "success",
+          "新版本已就绪",
+          "点击「重启并更新」立即生效",
+        );
+      }
     } catch (err) {
       toast("error", "检查更新失败", errorMessage(err));
     }
   }
 
   async function downloadUpdate(): Promise<void> {
+    if (update.value.state === "downloading") return;
     try {
       const res = await backend.downloadAppUpdate();
-      update.value = res.state;
-      if (!res.result.ok) toast("error", "下载更新失败", res.result.message);
+      setUpdateState(res.state);
+      if (!res.result.ok) {
+        if (res.result.code === "canceled") {
+          toast("info", "已取消下载更新");
+        } else {
+          toast("error", "下载更新失败", res.result.message);
+        }
+      } else if (res.state.state === "ready") {
+        toast(
+          "success",
+          "更新包已下载并校验通过",
+          "点击「重启并更新」立即生效",
+        );
+      }
     } catch (err) {
       toast("error", "下载更新失败", errorMessage(err));
     }
   }
 
   async function cancelUpdate(): Promise<void> {
+    if (updateCanceling.value) return;
     try {
       const res = await backend.cancelAppUpdate();
       if (res && !res.ok) toast("warn", "取消更新失败", res.message);
@@ -369,12 +478,19 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
-  async function applyUpdate(stopAll: boolean): Promise<boolean> {
+  async function applyUpdate(
+    stopAll: boolean,
+    onNeedsStop?: () => void,
+  ): Promise<boolean> {
     try {
       const res = await backend.applyAppUpdate(stopAll);
       if (res.ok) {
         toast("success", "正在重启并更新", res.message);
         return true;
+      }
+      if (!stopAll && onNeedsStop && res.code === "busy_profiles") {
+        onNeedsStop();
+        return false;
       }
       toast("error", "更新失败", res.message);
       return false;
@@ -396,7 +512,7 @@ export const useAppStore = defineStore("app", () => {
 
   async function refreshUpdate(): Promise<void> {
     try {
-      update.value = await backend.getUpdateState();
+      setUpdateState(await backend.getUpdateState());
     } catch {
       /* ignore */
     }
@@ -492,6 +608,11 @@ export const useAppStore = defineStore("app", () => {
     version,
     updateAvailable,
     updateReady,
+    updateDownloading,
+    updateCanceling,
+    updateApplying,
+    activeUpdateProgress,
+    canDownloadUpdate,
     needsSetup,
     toast,
     pauseToast,
@@ -507,6 +628,8 @@ export const useAppStore = defineStore("app", () => {
     setNpcBinary,
     downloadNpc,
     cancelNpcDownload,
+    setUpdateState,
+    setUpdateProgress,
     checkUpdate,
     downloadUpdate,
     cancelUpdate,

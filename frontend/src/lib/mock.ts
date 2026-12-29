@@ -343,11 +343,17 @@ const updateInfo: UpdateInfo = {
   publishedAt: now - 3600000 * 7,
 };
 
+let mockUpdateSeq = 1;
+let mockActiveDownloadId = 0;
+let mockCanceledRunId = 0;
+
 let updateState: UpdateStateInfo = {
+  seq: mockUpdateSeq,
   state: "available",
   currentVersion: "0.1.0",
   latest: updateInfo,
   checkedAt: now - 120000,
+  canDownload: true,
 };
 
 const settings: Settings = {
@@ -882,38 +888,142 @@ export const mockBackend: Backend = {
     return { state: clone(updateState), result: ok() } as UpdateStateResult;
   },
   async downloadAppUpdate() {
+    if (mockActiveDownloadId !== 0) {
+      return {
+        state: clone(updateState),
+        result: fail("更新任务正在处理中，请稍候"),
+      } as UpdateStateResult;
+    }
+    const runId = ++mockUpdateSeq;
+    mockActiveDownloadId = runId;
+    const isCanceled = () =>
+      mockCanceledRunId === runId || mockActiveDownloadId !== runId;
+    const finishCanceled = (): UpdateStateResult => {
+      if (mockActiveDownloadId === runId) {
+        mockActiveDownloadId = 0;
+      }
+      updateState = {
+        ...updateState,
+        seq: ++mockUpdateSeq,
+        state: "available",
+        canceling: false,
+        progress: null,
+        error: "",
+        canDownload: true,
+      };
+      mockEmit("update:state", clone(updateState));
+      return {
+        state: clone(updateState),
+        result: fail("已取消下载", "canceled"),
+      } as UpdateStateResult;
+    };
+
+    const total = updateInfo.assetSize ?? 18_700_000;
+    const stepMs = 70;
+    const steps = 40;
     updateState = {
       ...updateState,
+      seq: ++mockUpdateSeq,
       state: "downloading",
+      canceling: false,
+      error: "",
       progress: {
-        stage: "下载更新",
+        seq: mockUpdateSeq,
+        stage: "准备下载",
         received: 0,
-        total: updateInfo.assetSize ?? 0,
+        total,
         percent: 0,
+        bytesPerSec: 0,
       },
     };
     mockEmit("update:state", clone(updateState));
-    for (let i = 0; i <= 40; i++) {
-      await sleep(60);
+    await sleep(220);
+    if (isCanceled()) return finishCanceled();
+
+    let prevReceived = 0;
+    let lastTick = Date.now();
+    for (let i = 1; i <= steps; i++) {
+      await sleep(stepMs);
+      if (isCanceled()) return finishCanceled();
+      const nowTick = Date.now();
+      const received = Math.round((total * i) / steps);
+      const dt = Math.max(0.02, (nowTick - lastTick) / 1000);
+      const speed = Math.round((received - prevReceived) / dt);
+      prevReceived = received;
+      lastTick = nowTick;
       const progress = {
+        seq: ++mockUpdateSeq,
         stage: "下载更新",
-        received: ((updateInfo.assetSize ?? 0) * i) / 40,
-        total: updateInfo.assetSize ?? 0,
-        percent: i * 2.5,
+        received,
+        total,
+        percent: (i / steps) * 100,
+        bytesPerSec: speed,
       };
-      updateState = { ...updateState, progress };
+      updateState = { ...updateState, seq: progress.seq, progress };
       mockEmit("update:progress", progress);
     }
+
+    if (isCanceled()) return finishCanceled();
+    const verifyProgress = {
+      seq: ++mockUpdateSeq,
+      stage: "校验 SHA-256",
+      received: 0,
+      total: 0,
+      percent: 0,
+      bytesPerSec: 0,
+    };
+    updateState = { ...updateState, seq: verifyProgress.seq, progress: verifyProgress };
+    mockEmit("update:progress", verifyProgress);
+    await sleep(320);
+    if (isCanceled()) return finishCanceled();
+
+    const extractProgress = {
+      seq: ++mockUpdateSeq,
+      stage: "解压应用",
+      received: 0,
+      total: 0,
+      percent: 0,
+      bytesPerSec: 0,
+    };
+    updateState = { ...updateState, seq: extractProgress.seq, progress: extractProgress };
+    mockEmit("update:progress", extractProgress);
+    await sleep(360);
+    if (isCanceled()) return finishCanceled();
+
+    mockActiveDownloadId = 0;
     updateState = {
       ...updateState,
+      seq: ++mockUpdateSeq,
       state: "ready",
+      canceling: false,
       progress: null,
+      error: "",
       stagedVersion: updateInfo.version,
+      canDownload: true,
     };
     mockEmit("update:state", clone(updateState));
     return { state: clone(updateState), result: ok() } as UpdateStateResult;
   },
   async cancelAppUpdate() {
+    if (mockActiveDownloadId === 0 || updateState.state !== "downloading") {
+      return ok();
+    }
+    mockCanceledRunId = mockActiveDownloadId;
+    const progress = {
+      seq: ++mockUpdateSeq,
+      stage: "正在取消",
+      received: 0,
+      total: 0,
+      percent: 0,
+      bytesPerSec: 0,
+    };
+    updateState = {
+      ...updateState,
+      seq: progress.seq,
+      canceling: true,
+      progress,
+    };
+    mockEmit("update:state", clone(updateState));
     return ok();
   },
   async discardAppUpdate() {

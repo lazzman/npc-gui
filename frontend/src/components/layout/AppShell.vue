@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import {
   LayoutDashboard,
@@ -12,11 +12,14 @@ import {
   Keyboard,
   ScanLine,
   TriangleAlert,
+  Download,
+  RotateCw,
 } from "lucide-vue-next";
 import { useAppStore } from "@/stores/app";
 import { useProfilesStore } from "@/stores/profiles";
 import { useRuntimesStore } from "@/stores/runtimes";
 import { useLogsStore } from "@/stores/logs";
+import { formatPercent } from "@/lib/format";
 import BrandMark from "./BrandMark.vue";
 import ModalDialog from "@/components/ui/ModalDialog.vue";
 import ImportCommandDialog from "@/components/profiles/ImportCommandDialog.vue";
@@ -47,9 +50,62 @@ const themeShortLabel = computed(() =>
 );
 const settingsAlertTitle = computed(() => {
   if (!app.binary) return "尚未配置 npc 核心";
+  if (app.updateDownloading) return "正在下载客户端更新";
+  if (app.updateReady) return "客户端新版本已就绪，点击重启更新";
   if (app.updateAvailable) return "发现客户端新版本";
   return undefined;
 });
+
+const obiUpdatePill = computed(() => {
+  if (app.updateDownloading) {
+    if (app.updateCanceling) {
+      return {
+        kind: "downloading" as const,
+        label: "取消中",
+        title: "正在取消客户端更新下载，点击查看详情",
+      };
+    }
+    const p = app.activeUpdateProgress;
+    const isTransfer =
+      (p?.total ?? 0) > 0 &&
+      !(p?.stage || "").includes("校验") &&
+      !(p?.stage || "").includes("解压");
+    return {
+      kind: "downloading" as const,
+      label: isTransfer ? `更新 ${formatPercent(p?.percent)}` : p?.stage || "更新中",
+      title: "正在下载客户端更新，点击查看进度",
+    };
+  }
+  if (app.updateReady) {
+    const v = app.update.stagedVersion || app.update.latest?.version || "";
+    return {
+      kind: "ready" as const,
+      label: v ? `重启更新 v${v}` : "重启更新",
+      title: "新版本已校验就绪，点击前往安装",
+    };
+  }
+  if (app.updateApplying) {
+    return {
+      kind: "applying" as const,
+      label: "正在更新",
+      title: "正在替换应用文件并准备重启",
+    };
+  }
+  return null;
+});
+
+async function openUpdateSection(): Promise<void> {
+  if (route.name !== "settings") {
+    await router.push("/settings");
+  }
+  await nextTick();
+  const target = document.getElementById("settings-maintenance");
+  if (target) {
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  } else {
+    document.querySelector<HTMLElement>("main.main")?.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
 
 async function applyTheme(next: string): Promise<boolean> {
   changingTheme.value = true;
@@ -164,21 +220,58 @@ onUnmounted(() => {
               class="obi-count mono"
             >{{ logs.all.length > 999 ? "999+" : logs.all.length }}</span>
             <span
-              v-if="item.name === 'settings' && (app.updateAvailable || !app.binary)"
+              v-if="
+                item.name === 'settings' &&
+                (app.updateAvailable || app.updateDownloading || !app.binary)
+              "
               class="obi-alert-dot"
               :class="{ 'is-missing': !app.binary }"
               aria-hidden="true"
             />
             <span
-              v-if="item.name === 'settings' && (app.updateAvailable || !app.binary)"
+              v-if="
+                item.name === 'settings' &&
+                (app.updateAvailable || app.updateDownloading || !app.binary)
+              "
               class="sr-only"
             >
-              {{ !app.binary ? "（尚未配置 npc 核心）" : "（有可用更新）" }}
+              {{
+                !app.binary
+                  ? "（尚未配置 npc 核心）"
+                  : app.updateDownloading
+                    ? "（正在下载更新）"
+                    : app.updateReady
+                      ? "（新版本已就绪）"
+                      : "（有可用更新）"
+              }}
             </span>
           </RouterLink>
         </nav>
 
         <div class="obi-right">
+          <button
+            v-if="obiUpdatePill"
+            type="button"
+            class="obi-update-pill mono"
+            :class="'is-' + obiUpdatePill.kind"
+            :title="obiUpdatePill.title"
+            :aria-label="obiUpdatePill.title"
+            @click="openUpdateSection"
+          >
+            <Download
+              v-if="obiUpdatePill.kind === 'downloading'"
+              :size="13"
+              aria-hidden="true"
+            />
+            <RotateCw
+              v-else
+              :size="13"
+              :class="{ 'spin-slow': obiUpdatePill.kind === 'applying' }"
+              aria-hidden="true"
+            />
+            <span class="obi-update-label">{{ obiUpdatePill.label }}</span>
+          </button>
+
           <RouterLink
             :to="runtimes.errorCount ? '/logs' : '/'"
             class="pulse-strip mono"
@@ -387,6 +480,7 @@ onUnmounted(() => {
 
 .obi-nav-item:focus-visible,
 .obi-tool-btn:focus-visible,
+.obi-update-pill:focus-visible,
 .obi-cta:focus-visible,
 .pulse-strip:focus-visible,
 .brand:focus-visible {
@@ -427,6 +521,53 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   flex: none;
+}
+
+.obi-update-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  max-width: 180px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid #171614;
+  background: #171614;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background var(--speed) var(--ease);
+}
+
+.obi-update-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.obi-update-pill:hover {
+  background: #2b2926;
+  text-decoration: none;
+}
+
+.obi-update-pill.is-ready {
+  border-color: var(--obi-active-bar);
+  color: var(--obi-active-bar);
+}
+
+.obi-update-pill.is-downloading {
+  border-color: var(--obi-pill-border);
+  background: var(--obi-pill-bg);
+  color: var(--obi-text);
+}
+
+.obi-update-pill.is-downloading:hover {
+  background: rgb(23 22 20 / 48%);
+}
+
+.spin-slow {
+  animation: spin 2s linear infinite;
 }
 
 .pulse-strip {
@@ -649,6 +790,14 @@ onUnmounted(() => {
     padding: 0 8px;
   }
 
+  .obi-update-pill {
+    min-width: 34px;
+    min-height: 34px;
+    max-width: 108px;
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+
   .obi-cta {
     min-height: 38px;
     padding: 0 11px;
@@ -695,6 +844,17 @@ onUnmounted(() => {
 
   .main {
     padding-bottom: 62px;
+  }
+}
+
+@media (max-width: 440px) {
+  .obi-update-pill {
+    padding: 0;
+    justify-content: center;
+  }
+
+  .obi-update-label {
+    display: none;
   }
 }
 </style>

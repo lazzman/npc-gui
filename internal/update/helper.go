@@ -72,6 +72,8 @@ func RunHelper(args []string) int {
 		return 1
 	}
 	cleanupStaged(cfg, logf)
+	// Write success result before relaunch so the newly launched process never races reading it.
+	writeResult(cfg, true, "更新完成")
 	if !cfg.NoRelaunch && cfg.Relaunch != "" {
 		if err := relaunchTarget(cfg.Relaunch); err != nil {
 			logf("relaunch failed: %v", err)
@@ -80,7 +82,6 @@ func RunHelper(args []string) int {
 		}
 	}
 	logf("update helper finished successfully")
-	writeResult(cfg, true, "更新完成")
 	return 0
 }
 
@@ -145,9 +146,9 @@ func applyBinary(cfg helperConfig, logf func(string, ...any)) error {
 	if err := os.Rename(target, backup); err != nil {
 		return fmt.Errorf("备份旧版本失败：%w", err)
 	}
-	restore := func() {
+	restore := func() error {
 		_ = os.Remove(target)
-		_ = os.Rename(backup, target)
+		return os.Rename(backup, target)
 	}
 	var lastErr error
 	for attempt := 0; attempt < 12; attempt++ {
@@ -162,8 +163,11 @@ func applyBinary(cfg helperConfig, logf func(string, ...any)) error {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	restore()
-	return fmt.Errorf("写入或校验新版本失败：%w", lastErr)
+	if restoreErr := restore(); restoreErr != nil {
+		logf("restore backup failed: %v", restoreErr)
+		return fmt.Errorf("写入或校验新版本失败：%w（恢复旧版本也失败：%v）", lastErr, restoreErr)
+	}
+	return fmt.Errorf("写入或校验新版本失败（已恢复旧版本）：%w", lastErr)
 }
 
 func cleanupStaged(cfg helperConfig, logf func(string, ...any)) {
@@ -216,8 +220,11 @@ func applyApp(cfg helperConfig, logf func(string, ...any)) error {
 	}
 	if err := copyDir(cfg.StagedApp, target); err != nil {
 		_ = os.RemoveAll(target)
-		_ = os.Rename(backup, target)
-		return fmt.Errorf("写入新应用失败：%w", err)
+		if restoreErr := os.Rename(backup, target); restoreErr != nil {
+			logf("restore app backup failed: %v", restoreErr)
+			return fmt.Errorf("写入新应用失败：%w（恢复旧应用也失败：%v）", err, restoreErr)
+		}
+		return fmt.Errorf("写入新应用失败（已恢复旧应用）：%w", err)
 	}
 	logf("application replaced: %s", target)
 	return nil

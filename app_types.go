@@ -51,5 +51,6 @@ type ProfileExport struct {
 // UpdateActionResult is returned when an update is applied.
 type UpdateActionResult struct {
 	OK      bool   `json:"ok"`
+	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
 }

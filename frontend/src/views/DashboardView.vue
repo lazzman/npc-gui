@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import {
   ArrowRight,
   Cable,
+  CheckCircle2,
   Download,
   Pencil,
   Plus,
@@ -25,8 +26,12 @@ import {
   activeState,
   connTypeLabel,
   errorRecoveryHint,
+  formatBytes,
   formatDateTime,
   formatDuration,
+  formatEta,
+  formatPercent,
+  formatSpeed,
   formatTime,
   isErrorLevel,
   levelLabel,
@@ -36,6 +41,7 @@ import { backend, errorMessage } from "@/lib/backend";
 import type { Profile, RuntimeInfo } from "@/lib/types";
 import ProfileCard from "@/components/profiles/ProfileCard.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
+import ProgressBar from "@/components/ui/ProgressBar.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import ModalDialog from "@/components/ui/ModalDialog.vue";
 import CommandImport from "@/components/profiles/CommandImport.vue";
@@ -47,6 +53,8 @@ const logs = useLogsStore();
 const router = useRouter();
 const now = useNow();
 const stopAllOpen = ref(false);
+const applyUpdateOpen = ref(false);
+const applyBackendRequiresStop = ref(false);
 const globalBusy = ref(false);
 const statusFilter = ref<"all" | "online" | "pending" | "error" | "stopped">("all");
 const inspectedId = ref<string>("");
@@ -293,13 +301,89 @@ function lastLogFor(id: string) {
   return logs.get(id).slice(-1)[0];
 }
 
-const updateLabel = computed(() => app.update.latest?.version || "");
-const showUpdateBanner = computed(
-  () =>
-    profiles.items.length > 0 &&
-    app.updateAvailable &&
-    dismissedUpdate.value !== (updateLabel.value || "1"),
+const updateLabel = computed(
+  () => app.update.stagedVersion || app.update.latest?.version || "",
 );
+const updateBannerState = computed(() => app.update.state);
+const updateProgress = computed(() => app.activeUpdateProgress);
+const updateCanceling = computed(() => app.updateCanceling);
+const updateTransferDeterminate = computed(
+  () =>
+    updateBannerState.value === "downloading" &&
+    !updateCanceling.value &&
+    (updateProgress.value?.total ?? 0) > 0 &&
+    !(updateProgress.value?.stage || "").includes("校验") &&
+    !(updateProgress.value?.stage || "").includes("解压"),
+);
+const updateBannerSpeed = computed(() =>
+  !updateCanceling.value &&
+  !(updateProgress.value?.stage || "").includes("校验") &&
+  !(updateProgress.value?.stage || "").includes("解压")
+    ? formatSpeed(updateProgress.value?.bytesPerSec)
+    : "",
+);
+const updateBannerEta = computed(() =>
+  updateTransferDeterminate.value
+    ? formatEta(
+        updateProgress.value?.received,
+        updateProgress.value?.total,
+        updateProgress.value?.bytesPerSec,
+      )
+    : "",
+);
+const canDirectDownload = computed(() => app.canDownloadUpdate);
+const showUpdateBanner = computed(() => {
+  if (
+    updateBannerState.value === "downloading" ||
+    updateBannerState.value === "ready" ||
+    updateBannerState.value === "applying"
+  ) {
+    return true;
+  }
+  return (
+    updateBannerState.value === "available" &&
+    dismissedUpdate.value !== (updateLabel.value || "1")
+  );
+});
+
+const applyUpdateNeedsStop = computed(
+  () => runtimes.runningCount > 0 || applyBackendRequiresStop.value,
+);
+const applyUpdateSubtitle = computed(() => {
+  if (runtimes.runningCount > 0) {
+    return "将先停止 " + runtimes.runningCount + " 个正在运行的连接。";
+  }
+  if (applyBackendRequiresStop.value) {
+    return "检测到后台仍有运行中的连接，更新前将先停止它们。";
+  }
+  return "当前没有运行中的连接，将直接重启并安装更新。";
+});
+
+function closeApplyUpdateDialog(): void {
+  applyUpdateOpen.value = false;
+  applyBackendRequiresStop.value = false;
+}
+
+function requestApplyUpdate(): void {
+  if (runtimes.runningCount > 0) {
+    applyBackendRequiresStop.value = false;
+    applyUpdateOpen.value = true;
+    return;
+  }
+  void app.applyUpdate(false, () => {
+    applyBackendRequiresStop.value = true;
+    applyUpdateOpen.value = true;
+  });
+}
+
+async function confirmApplyUpdate(): Promise<void> {
+  const stopAll = applyUpdateNeedsStop.value;
+  closeApplyUpdateDialog();
+  await app.applyUpdate(stopAll, () => {
+    applyBackendRequiresStop.value = true;
+    applyUpdateOpen.value = true;
+  });
+}
 </script>
 
 <template>
@@ -481,28 +565,168 @@ const showUpdateBanner = computed(
         </button>
       </div>
 
-      <div v-if="showUpdateBanner" class="banner banner-update">
-        <Download :size="17" />
-        <div class="banner-copy">
-          <strong>发现客户端新版本 {{ updateLabel }}</strong>
-          <p>当前版本 {{ app.version }}，可前往设置检查并更新。</p>
+      <div
+        v-if="showUpdateBanner"
+        class="banner"
+        :class="
+          updateBannerState === 'ready'
+            ? 'banner-ready'
+            : updateBannerState === 'downloading'
+              ? 'banner-downloading'
+              : 'banner-update'
+        "
+      >
+        <div class="banner-mark" aria-hidden="true">
+          <CheckCircle2
+            v-if="updateBannerState === 'ready'"
+            :size="17"
+          />
+          <RotateCw
+            v-else-if="updateBannerState === 'applying'"
+            :size="17"
+            class="spin-anim"
+          />
+          <Download v-else :size="17" />
         </div>
-        <button
-          class="btn btn-secondary btn-sm"
-          type="button"
-          @click="router.push('/settings')"
-        >
-          查看更新 <ArrowRight :size="13" />
-        </button>
-        <button
-          class="btn btn-ghost btn-sm btn-icon"
-          type="button"
-          aria-label="忽略此版本提示"
-          title="忽略此版本提示"
-          @click="dismissUpdateBanner"
-        >
-          <X :size="14" />
-        </button>
+
+        <div class="banner-copy">
+          <template v-if="updateBannerState === 'downloading'">
+            <div class="banner-progress-head">
+              <strong>
+                正在更新至 v{{ updateLabel }} ·
+                {{ updateCanceling ? "正在取消" : updateProgress?.stage || "下载更新" }}
+              </strong>
+              <span class="mono banner-percent">
+                {{
+                  updateCanceling
+                    ? "取消中"
+                    : updateTransferDeterminate
+                      ? formatPercent(updateProgress?.percent)
+                      : (updateProgress?.received ?? 0) > 0 &&
+                          !(updateProgress?.stage || "").includes("校验") &&
+                          !(updateProgress?.stage || "").includes("解压")
+                        ? "下载中"
+                        : updateProgress?.stage || "处理中"
+                }}
+              </span>
+            </div>
+            <ProgressBar
+              :value="updateProgress?.percent || 0"
+              :indeterminate="!updateTransferDeterminate"
+              tone="accent"
+              :height="6"
+              label="客户端更新下载进度"
+            />
+            <p class="mono banner-telemetry">
+              <span v-if="updateCanceling">正在取消下载并清理临时文件…</span>
+              <span v-else-if="updateTransferDeterminate">
+                {{ formatBytes(updateProgress?.received) }} /
+                {{ formatBytes(updateProgress?.total) }}
+              </span>
+              <span v-else-if="(updateProgress?.received ?? 0) > 0">
+                已下载 {{ formatBytes(updateProgress?.received) }}
+              </span>
+              <span v-else>{{ updateProgress?.stage || "准备下载…" }}</span>
+              <span v-if="updateBannerSpeed"> · {{ updateBannerSpeed }}</span>
+              <span v-if="updateBannerEta"> · {{ updateBannerEta }}</span>
+            </p>
+          </template>
+
+          <template v-else-if="updateBannerState === 'ready'">
+            <strong>v{{ updateLabel }} 已下载并校验完成</strong>
+            <p>
+              点击「重启并更新」即可完成安装并保留全部配置与日志。
+            </p>
+          </template>
+
+          <template v-else-if="updateBannerState === 'applying'">
+            <strong>正在应用 v{{ updateLabel }} 更新并准备重启…</strong>
+            <ProgressBar indeterminate tone="warn" :height="5" label="正在应用更新" />
+          </template>
+
+          <template v-else>
+            <div class="banner-title-row">
+              <strong>发现客户端新版本</strong>
+              <span class="badge badge-accent mono">v{{ updateLabel }}</span>
+            </div>
+            <p>
+              当前版本 v{{ app.version
+              }}<span v-if="app.update.latest?.assetSize">
+                · 安装包 {{ formatBytes(app.update.latest.assetSize) }}</span
+              >{{
+                canDirectDownload
+                  ? "，可直接应用内下载更新。"
+                  : "，请查看详情或前往 GitHub 手动下载。"
+              }}
+            </p>
+          </template>
+        </div>
+
+        <div class="banner-actions">
+          <template v-if="updateBannerState === 'downloading'">
+            <button
+              class="btn btn-secondary btn-sm"
+              type="button"
+              @click="router.push('/settings')"
+            >
+              详情
+            </button>
+            <button
+              class="btn btn-ghost btn-sm"
+              type="button"
+              :disabled="updateCanceling"
+              @click="app.cancelUpdate"
+            >
+              <span v-if="updateCanceling" class="spinner" />
+              <X v-else :size="13" aria-hidden="true" />
+              {{ updateCanceling ? "取消中" : "取消" }}
+            </button>
+          </template>
+
+          <template v-else-if="updateBannerState === 'ready'">
+            <button
+              class="btn btn-secondary btn-sm"
+              type="button"
+              @click="router.push('/settings')"
+            >
+              详情
+            </button>
+            <button
+              class="btn btn-primary btn-sm"
+              type="button"
+              @click="requestApplyUpdate"
+            >
+              <RotateCw :size="13" aria-hidden="true" /> 重启并更新
+            </button>
+          </template>
+
+          <template v-else-if="updateBannerState === 'available'">
+            <button
+              v-if="canDirectDownload"
+              class="btn btn-primary btn-sm"
+              type="button"
+              @click="app.downloadUpdate"
+            >
+              <Download :size="13" aria-hidden="true" /> 立即更新
+            </button>
+            <button
+              class="btn btn-secondary btn-sm"
+              type="button"
+              @click="router.push('/settings')"
+            >
+              查看详情 <ArrowRight :size="13" aria-hidden="true" />
+            </button>
+            <button
+              class="btn btn-ghost btn-sm btn-icon"
+              type="button"
+              aria-label="忽略此版本提示"
+              title="忽略此版本提示"
+              @click="dismissUpdateBanner"
+            >
+              <X :size="14" aria-hidden="true" />
+            </button>
+          </template>
+        </div>
       </div>
 
       <div v-if="app.warnings.length" class="banner banner-warn">
@@ -777,6 +1001,35 @@ const showUpdateBanner = computed(
         </button>
         <button class="btn btn-danger" type="button" @click="stopAll">
           全部停止
+        </button>
+      </template>
+    </ModalDialog>
+
+    <ModalDialog
+      :open="applyUpdateOpen"
+      title="重启并安装更新"
+      :subtitle="applyUpdateSubtitle"
+      width="440px"
+      @close="closeApplyUpdateDialog"
+    >
+      <p class="muted small">
+        更新过程会替换应用文件并自动重启。如果替换失败，更新程序会尝试恢复旧版本。连接档案、密钥和日志都会保留。
+      </p>
+      <template #footer>
+        <button
+          class="btn btn-ghost"
+          type="button"
+          @click="closeApplyUpdateDialog"
+        >
+          稍后
+        </button>
+        <button
+          class="btn btn-primary"
+          type="button"
+          @click="confirmApplyUpdate"
+        >
+          <RotateCw :size="14" aria-hidden="true" />
+          {{ applyUpdateNeedsStop ? "停止连接并更新" : "重启并更新" }}
         </button>
       </template>
     </ModalDialog>
@@ -1242,21 +1495,84 @@ const showUpdateBanner = computed(
   color: var(--accent);
 }
 
+.banner-downloading {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--accent);
+  align-items: flex-start;
+}
+
+.banner-ready {
+  border-color: var(--ok-border);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.banner-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 1.5px solid currentColor;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: currentColor;
+}
+
+.banner-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .banner-copy {
   flex: 1;
   min-width: 0;
 }
 
 .banner-copy strong {
-  font-size: 13px;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 800;
 }
 
 .banner-copy p {
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--text-2);
   font-size: 12px;
   line-height: 1.45;
   word-break: break-word;
+}
+
+.banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: none;
+}
+
+.banner-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.banner-percent {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.banner-copy p.banner-telemetry {
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: 12px;
 }
 
 .empty-import {
@@ -1421,6 +1737,16 @@ const showUpdateBanner = computed(
 }
 
 @media (max-width: 760px) {
+  .banner {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .banner-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
   .headline-inner {
     padding: 16px;
     grid-template-columns: minmax(0, 1fr);

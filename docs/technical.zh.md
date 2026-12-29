@@ -167,9 +167,11 @@ macOS 更新完整 .app，Windows 和 Linux 更新可执行文件。Windows 便�
 - latest 响应会缓存到 updates/latest.json，自动检查最多每 24 小时执行一次。
 - 版本比较使用 semver，latest 接口排除 draft 和 prerelease。
 - 资产按 runtime.GOOS 和 runtime.GOARCH 选择，资产缺失时界面展示 Release 页面。
-- 下载内容暂存到 updates/<version>/。
-- SHA-256 来自 GitHub asset digest 与 checksums.txt，两者都缺失时客户端拒绝自动更新。
+- 下载阶段使用独立的传输 HTTP 客户端（不设短总耗时超时，但配置 60 秒无数据空闲读超时），实时向前端推送带单调序号的阶段、已下载/总字节、百分比与平滑下载速度，并将文件暂存到 updates/<version>/。
+- 取消正在进行的下载会在旧任务完成清理前保持独占与“正在取消”态，退出后干净回退到 available 状态且不误报错误。
+- SHA-256 来自 GitHub asset digest 与 checksums.txt；客户端强制校验 64 位十六进制摘要格式，缺失或畸形时均拒绝自动更新。
 - zip 和 tar 解压过程限制路径穿越、符号链接和超大文件。
+- 更新 helper 在重启新进程前先写入 updates/last-result.json，新进程在前端就绪后的 Bootstrap 中一次性投递更新成功或失败提示，并清理早于当前版本的暂存目录。
 
 ### 应用与回滚
 
@@ -203,9 +205,11 @@ VERSION=0.1.1 REPO=owner/npc-gui PLATFORM=darwin/arm64 ./scripts/build-local.sh
 ### 发布流程
 
 - CI 从 github.repository 读取仓库标识，并注入 buildinfo.Repo。
-- 推送 v* 标签会触发 Release 工作流。
-- Release 工作流在 macOS arm64/amd64、Windows amd64 和 Linux amd64 原生 runner 上执行构建。
-- 发布资产包括 .app.zip、.exe、.tar.gz 和 checksums.txt。
+- 推送到 main 分支、推送 v* 标签或手动触发 Release 工作流时，均会自动执行校验、跨平台构建与 GitHub Release 发布。
+- 推送到 main 时，`scripts/resolve-release.mjs` 会跳过已打标签或包含 `[skip release]` 的提交；若 `wails.json` 中的 productVersion 高于最新标签则采用该版本，否则基于最高 semver 标签自动递增（默认 patch +1，支持 `[minor]` / `[major]` 提交标记）。显式版本要求严格 SemVer 且禁止复用指向其他提交的已有标签。
+- 发布说明优先截取 `CHANGELOG.md` 中对应版本段落，缺失时自动汇总自上一可达祖先标签以来的 first-parent 提交记录。
+- Release 工作流默认采用只读权限，仅在 `publish` 阶段授予写权限；先运行前后端与解析脚本测试，再在 macOS arm64/amd64、Windows amd64 和 Linux amd64 原生 runner 上执行构建，并在发布前原子校验或创建指向本次构建提交的标签。
+- 发布资产包括 .app.zip、.exe、_installer.exe、.tar.gz 和 checksums.txt，仅当版本号不低于现有最高稳定版本时设为 latest。
 
 ## 项目结构
 

@@ -167,9 +167,11 @@ macOS updates the complete .app; Windows and Linux update the executable. The po
 - The latest response is cached at updates/latest.json; automatic checks run at most once every 24 hours.
 - Version comparison uses semver; the latest endpoint excludes drafts and prereleases.
 - Assets are selected by runtime.GOOS and runtime.GOARCH; when no asset matches, the UI opens the release page.
-- Downloads are staged under updates/<version>/.
-- SHA-256 comes from the GitHub asset digest and checksums.txt; the client rejects automatic updates when both are missing.
+- Downloads use a transfer HTTP client without a short total-body timeout (guarded by a 60s idle read timeout), stream monotonic live progress events (stage, received/total bytes, percentage, and smoothed bytes/sec speed) to the UI, and stage files under updates/<version>/.
+- Canceling an in-flight download keeps the download exclusive until cleanup completes and then returns cleanly to the available state without raising an error.
+- SHA-256 comes from the GitHub asset digest and checksums.txt; the client validates a strict 64-character hex digest and rejects automatic updates when missing or malformed.
 - zip and tar extraction reject path traversal, symbolic links, and oversized files.
+- The updater helper writes updates/last-result.json before relaunching, and the new process delivers that one-time result in Bootstrap so the frontend always displays success or failure after mount while pruning older staged version directories.
 
 ### Apply and rollback
 
@@ -203,9 +205,11 @@ VERSION=0.1.1 REPO=owner/npc-gui PLATFORM=darwin/arm64 ./scripts/build-local.sh
 ### Release flow
 
 - CI reads github.repository and injects buildinfo.Repo.
-- Pushing a v* tag triggers the Release workflow.
-- The Release workflow builds on native macOS arm64/amd64, Windows amd64, and Linux amd64 runners.
-- Release assets include .app.zip, .exe, .tar.gz, and checksums.txt.
+- Pushing to main, pushing a v* tag, or dispatching the Release workflow triggers automated verification, cross-platform builds, and GitHub Release publication.
+- On push to main, `scripts/resolve-release.mjs` skips commits already tagged or marked `[skip release]`, honors a higher `wails.json` productVersion if bumped, or auto-increments the highest semver tag (patch by default, or minor/major with `[minor]` / `[major]` commit markers). Explicit versions require strict SemVer and must not reuse a tag pointing to another commit.
+- Release notes use the matching `CHANGELOG.md` section when present and fall back to first-parent commit history since the previous HEAD-reachable tag.
+- The Release workflow runs with read-only permissions until `publish`, verifies backend/frontend/resolver tests before building on native macOS arm64/amd64, Windows amd64, and Linux amd64 runners, and atomically verifies or creates the target tag against the built commit before publishing.
+- Release assets include .app.zip, .exe, _installer.exe, .tar.gz, and checksums.txt, marked as latest only when the release is at least the highest existing stable version.
 
 ## Project structure
 

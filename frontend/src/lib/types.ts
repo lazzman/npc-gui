@@ -151,6 +151,7 @@ export interface UpdateInfo {
 }
 
 export interface UpdateProgress {
+  seq?: number;
   stage: string;
   received: number;
   total: number;
@@ -159,6 +160,7 @@ export interface UpdateProgress {
 }
 
 export interface UpdateStateInfo {
+  seq?: number;
   state: UpdateState;
   currentVersion: string;
   latest?: UpdateInfo | null;
@@ -166,6 +168,14 @@ export interface UpdateStateInfo {
   error?: string;
   checkedAt?: number;
   stagedVersion?: string;
+  canceling?: boolean;
+  canDownload?: boolean;
+}
+
+export interface UpdateResultNotice {
+  ok: boolean;
+  message: string;
+  finishedAt?: number;
 }
 
 export interface UpdateStateResult {
@@ -175,6 +185,7 @@ export interface UpdateStateResult {
 
 export interface UpdateActionResult {
   ok: boolean;
+  code?: string;
   message?: string;
 }
 
@@ -204,6 +215,7 @@ export interface Bootstrap {
   binary?: BinaryInfo | null;
   binaryCandidates: BinaryInfo[];
   update: UpdateStateInfo;
+  lastUpdateResult?: UpdateResultNotice | null;
   warnings: string[];
   firstRun: boolean;
 }

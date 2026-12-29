@@ -218,7 +218,12 @@ function onMirrorInput(event: Event): void {
         <span>{{ progress?.stage || "下载 npc" }}</span>
         <span class="mono">{{ formatPercent(progress?.percent) }}</span>
       </div>
-      <ProgressBar :value="progress?.percent || 0" :height="5" />
+      <ProgressBar
+        :value="progress?.percent || 0"
+        :indeterminate="!(progress?.total)"
+        :height="5"
+        :label="progress?.stage || '下载 npc 进度'"
+      />
       <div class="download-row meta">
         <span class="mono"
           >{{ formatBytes(progress?.received) }} /
