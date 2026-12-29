@@ -9,7 +9,7 @@ import {
   type ProfilesSaveResult,
 } from "@/lib/types";
 import { useAppStore } from "@/stores/app";
-import SetupView from "@/views/SetupView.vue";
+import ProfilesView from "@/views/ProfilesView.vue";
 import CommandFill from "./CommandFill.vue";
 import CommandImport from "./CommandImport.vue";
 import ImportCommandDialog from "./ImportCommandDialog.vue";
@@ -64,7 +64,7 @@ describe("command review", () => {
       await wrapper.get(".parse-row button").trigger("click");
       await flushPromises();
       expect(wrapper.get("legend").text()).toBe("new");
-      await wrapper.get(".command-import > .btn-ghost").trigger("click");
+      await wrapper.get(".command-import > .source-toggle").trigger("click");
       expect(
         wrapper.get(".parse-row button").attributes("disabled"),
       ).toBeDefined();
@@ -135,15 +135,21 @@ describe("quick fill", () => {
     expect(input.element.value).toBe("");
   });
 
-  it("drops previous credentials and proxy on a second setup fill", async () => {
+  it("drops previous credentials and proxy on a second quick fill", async () => {
     const pinia = createPinia();
     useAppStore(pinia).binary = { path: "fixture", managed: false };
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: "/setup", component: SetupView }],
+      routes: [
+        { path: "/profiles", name: "profiles", component: ProfilesView },
+        { path: "/settings", component: { template: "<div/>" } },
+      ],
     });
-    await router.push("/setup");
-    const wrapper = mount(SetupView, { global: { plugins: [pinia, router] } });
+    await router.push("/profiles?new=1");
+    await router.isReady();
+    const wrapper = mount(ProfilesView, {
+      global: { plugins: [pinia, router], stubs: { teleport: true } },
+    });
     await flushPromises();
     const first = parsed("first");
     Object.assign(first.candidates[0].profile, {
@@ -166,7 +172,7 @@ describe("quick fill", () => {
       await wrapper.get(".command-fill button").trigger("click");
       await flushPromises();
     }
-    await wrapper.get(".step-actions .btn-primary").trigger("click");
+    await wrapper.get(".editor-foot .btn-primary").trigger("click");
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({
         server: "second.example.test:8024",

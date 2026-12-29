@@ -292,7 +292,7 @@ export function emptyProfile(): Profile {
     name: "",
     server: "",
     vkey: "",
-    connType: "tls",
+    connType: "auto",
     dnsServer: "8.8.8.8",
     ntpInterval: 5,
     autoReconnection: true,

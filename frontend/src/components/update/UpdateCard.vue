@@ -64,7 +64,9 @@ const tone = computed(() => {
 });
 
 const notes = computed(() => latest.value?.notes || "该版本没有提供更新说明。");
-const showNotes = computed(() => notes.value.length > 220);
+const isLongNotes = computed(
+  () => notes.value.length > 220 || notes.value.split("\n").length > 4,
+);
 
 function openNotes(): void {
   notesOpen.value = true;
@@ -156,7 +158,7 @@ async function download(): Promise<void> {
               >{{ formatDateTime(latest.publishedAt) }} 发布</span
             >
           </div>
-          <p class="available-name">{{ latest.name || "NPC 客户端新版本" }}</p>
+          <p class="available-name">{{ latest.name || "NPC GUI 新版本" }}</p>
         </div>
         <div class="available-meta">
           <span>{{ formatBytes(latest.assetSize) }}</span>
@@ -164,12 +166,12 @@ async function download(): Promise<void> {
           <span class="mono">{{ latest.assetName }}</span>
         </div>
       </div>
-      <div class="release-notes" :class="{ clamped: !showNotes }">
+      <div class="release-notes" :class="{ clamped: isLongNotes }">
         <p>{{ notes }}</p>
       </div>
       <div class="available-actions">
         <button
-          v-if="showNotes"
+          v-if="isLongNotes"
           class="btn btn-ghost btn-sm"
           type="button"
           @click="openNotes"
@@ -335,31 +337,31 @@ async function download(): Promise<void> {
 .update-mark {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   flex: none;
-  border: 1px solid var(--border);
-  border-radius: 11px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
-  color: var(--info);
+  color: var(--text);
 }
 
 .update-mark.tone-warn {
   color: var(--warn);
-  background: var(--warn-soft);
-  border-color: var(--warn-border);
+  background: var(--bg-soft);
+  border-color: var(--border-strong);
 }
 
 .update-mark.tone-error {
   color: var(--error);
   background: var(--error-soft);
-  border-color: var(--error-border);
+  border-color: var(--error);
 }
 
 .update-mark.tone-ok {
   color: var(--ok);
-  background: var(--ok-soft);
-  border-color: var(--ok-border);
+  background: var(--bg-soft);
+  border-color: var(--border-strong);
 }
 
 .update-copy {
@@ -389,10 +391,10 @@ async function download(): Promise<void> {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  margin-top: 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  margin: 16px -19px -19px;
+  padding: 12px 19px;
+  border-top: 1px solid var(--border-soft);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: var(--bg-soft);
   font-size: 12px;
   line-height: 1.5;
@@ -435,11 +437,11 @@ async function download(): Promise<void> {
 }
 
 .update-available {
-  margin-top: 14px;
-  padding: 13px;
-  border: 1px solid var(--warn-border);
-  border-radius: var(--radius-md);
-  background: var(--warn-soft);
+  margin: 16px -19px -19px;
+  padding: 15px 19px;
+  border-top: 1.5px solid var(--border-strong);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  background: var(--bg-soft);
 }
 
 .available-top {
@@ -461,9 +463,9 @@ async function download(): Promise<void> {
 }
 
 .available-name {
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .available-meta {
@@ -486,15 +488,15 @@ async function download(): Promise<void> {
 .release-notes {
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid var(--warn-border);
+  border-top: 1px solid var(--border);
 }
 
 .release-notes p,
 .notes-full {
   color: var(--text-2);
   font-family: var(--font-sans);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 13.5px;
+  line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -553,10 +555,10 @@ async function download(): Promise<void> {
 }
 
 .download-state {
-  margin-top: 14px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  margin: 16px -19px -19px;
+  padding: 13px 19px;
+  border-top: 1px solid var(--border-soft);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: var(--bg-soft);
 }
 
@@ -584,10 +586,10 @@ async function download(): Promise<void> {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 14px;
-  padding: 12px;
-  border: 1px solid var(--ok-border);
-  border-radius: var(--radius-md);
+  margin: 16px -19px -19px;
+  padding: 13px 19px;
+  border-top: 1px solid var(--ok-border);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: var(--ok-soft);
 }
 

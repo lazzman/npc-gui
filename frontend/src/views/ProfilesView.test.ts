@@ -89,7 +89,7 @@ describe("first profile", () => {
       await wrapper.get("#pf-name").setValue("Manual");
       await wrapper.get("#pf-server").setValue("manual.example.test:8024");
       await wrapper.get("#pf-vkey").setValue("fixture");
-      await wrapper.get(".editor-actions .btn-primary").trigger("click");
+      await wrapper.get(".editor-foot .btn-primary").trigger("click");
       await flushPromises();
       expect(save).toHaveBeenCalledOnce();
       expect(profiles.selected?.name).toBe("Manual");
@@ -149,7 +149,7 @@ describe("configuration preview", () => {
   });
 });
 
-describe("inline command import", () => {
+describe("command import dialog", () => {
   it.each(["keep", "discard"])(
     "asks before replacing edits made during import: %s",
     async (choice) => {
@@ -164,13 +164,13 @@ describe("inline command import", () => {
           resolve = done;
         }),
       );
-      const toggle = wrapper.get(".page-actions .btn-secondary");
+      const toggle = wrapper.get(".backup-popover .backup-item");
       await toggle.trigger("click");
-      await wrapper.get("#command-import-input").setValue("fixture commands");
-      await wrapper.get(".parse-row button").trigger("click");
+      await wrapper.get("#import-command").setValue("fixture commands");
+      await wrapper.get(".import-actions button").trigger("click");
       await flushPromises();
-      expect(wrapper.find("#command-import-input").exists()).toBe(false);
-      const save = wrapper.get(".commit-row button");
+      expect(wrapper.find("#import-command").exists()).toBe(false);
+      const save = wrapper.get(".modal-foot .btn-primary");
       await save.trigger("click");
       expect(toggle.attributes("disabled")).toBeDefined();
       expect(
@@ -202,9 +202,9 @@ describe("inline command import", () => {
         expect(router.currentRoute.value.query.id).toBe("first");
       await toggle.trigger("click");
       expect(
-        wrapper.get<HTMLTextAreaElement>("#command-import-input").element.value,
+        wrapper.get<HTMLTextAreaElement>("#import-command").element.value,
       ).toBe("");
-      expect(wrapper.find(".commit-row").exists()).toBe(false);
+      expect(wrapper.find(".review-profile").exists()).toBe(false);
       expect(profiles.items).toHaveLength(3);
     },
   );
@@ -219,23 +219,23 @@ describe("inline command import", () => {
         profiles: [profile("next")],
         result: { ok: true },
       });
-    await wrapper.get(".page-actions .btn-secondary").trigger("click");
-    await wrapper.get("#command-import-input").setValue("fixture command");
-    await wrapper.get(".parse-row button").trigger("click");
+    await wrapper.get(".backup-popover .backup-item").trigger("click");
+    await wrapper.get("#import-command").setValue("fixture command");
+    await wrapper.get(".import-actions button").trigger("click");
     await flushPromises();
     const key = wrapper.get<HTMLInputElement>('input[id$="-admit"]');
     expect(key.attributes("type")).toBe("password");
     await key.setValue("first");
     await key.setValue("");
     await wrapper.get('input[id$="-admit"]').setValue("corrected");
-    await wrapper.get(".commit-row button").trigger("click");
+    await wrapper.get(".modal-foot .btn-primary").trigger("click");
     await flushPromises();
     expect(profiles.importCommitInFlight).toBe(false);
     expect(key.element.value).toBe("corrected");
-    await wrapper.get(".commit-row button").trigger("click");
+    await wrapper.get(".modal-foot .btn-primary").trigger("click");
     await flushPromises();
     expect(commit.mock.calls[1][0][0].admitKey).toBe("corrected");
     expect(profiles.items).toHaveLength(2);
-    expect(wrapper.find(".commit-row").exists()).toBe(false);
+    expect(wrapper.find(".review-profile").exists()).toBe(false);
   });
 });

@@ -1,375 +1,729 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-28T11:40:42Z",
+  "generatedAt": "2026-12-29T00:52:00Z",
   "title": "Design System: NPC GUI",
   "extensions": {
     "colorMeta": {
-      "primary": {
+      "vermilion-obi": {
         "role": "primary",
-        "displayName": "Index Violet",
-        "canonical": "#6b50b6",
+        "displayName": "Vermilion Obi",
+        "canonical": "#b83211",
         "tonalRamp": [
-          "#0c081a",
-          "#241843",
-          "#3e2a71",
-          "#5a3ea2",
-          "#6b50b6",
-          "#9181d0",
-          "#beb6e8",
-          "#eeecfd"
+          "#2d0c04",
+          "#4f1507",
+          "#76200b",
+          "#9a280d",
+          "#b83211",
+          "#d96446",
+          "#efa795",
+          "#fceae4"
         ]
       },
-      "primary-strong": {
+      "vermilion-obi-hover": {
         "role": "primary",
-        "displayName": "Deep Index Violet",
-        "canonical": "#573c9e",
+        "displayName": "Vermilion Obi Hover",
+        "canonical": "#9a280d",
         "tonalRamp": [
-          "#0c081a",
-          "#231942",
-          "#3d2b70",
-          "#573c9e",
-          "#745ebe",
-          "#9082cf",
-          "#beb6e7",
-          "#eeecfd"
+          "#260903",
+          "#451105",
+          "#691b09",
+          "#85220b",
+          "#9a280d",
+          "#c65438",
+          "#e89e8c",
+          "#fae6e0"
         ]
       },
-      "secondary": {
+      "vermilion-accent": {
+        "role": "primary",
+        "displayName": "Vermilion Accent",
+        "canonical": "#b33010",
+        "tonalRamp": [
+          "#2b0b04",
+          "#4d1407",
+          "#721e0a",
+          "#94250a",
+          "#b33010",
+          "#d66244",
+          "#eda592",
+          "#fceae4"
+        ]
+      },
+      "vermilion-soft": {
+        "role": "primary",
+        "displayName": "Vermilion Soft",
+        "canonical": "#fceae4",
+        "tonalRamp": [
+          "#3a1f19",
+          "#5d3127",
+          "#874030",
+          "#b36451",
+          "#dd9986",
+          "#ebbeb1",
+          "#f6d8ce",
+          "#fceae4"
+        ]
+      },
+      "saffron-marker": {
         "role": "secondary",
-        "displayName": "Blue Violet",
-        "canonical": "#61529c",
+        "displayName": "Saffron Marker",
+        "canonical": "#e09a19",
         "tonalRamp": [
-          "#0b0916",
-          "#221c3b",
-          "#3b3164",
-          "#61529c",
-          "#7265ad",
-          "#8f86c1",
-          "#bdb8de",
-          "#eeedfa"
+          "#2d1d04",
+          "#523608",
+          "#7a510c",
+          "#a36e11",
+          "#e09a19",
+          "#ebb84d",
+          "#f5d694",
+          "#fcf2da"
         ]
       },
-      "neutral-bg": {
+      "studio-chalk": {
         "role": "neutral",
-        "displayName": "Warm Lilac Ground",
-        "canonical": "#f5f3fa",
+        "displayName": "Studio Chalk",
+        "canonical": "#f1f1ef",
         "tonalRamp": [
-          "#0b0b0c",
-          "#222124",
-          "#3b3a3e",
-          "#56545a",
-          "#727076",
-          "#908e93",
-          "#bebdc0",
-          "#f5f3fa"
+          "#242321",
+          "#44423e",
+          "#67645e",
+          "#8f8c84",
+          "#b8b5ad",
+          "#d7d5cf",
+          "#e7e7e3",
+          "#f1f1ef"
         ]
       },
-      "neutral-surface": {
+      "chalk-soft": {
+        "role": "neutral",
+        "displayName": "Chalk Soft",
+        "canonical": "#e7e7e3",
+        "tonalRamp": [
+          "#232220",
+          "#42403c",
+          "#64615b",
+          "#8a877f",
+          "#b0ada5",
+          "#cfcdc6",
+          "#dfdfd9",
+          "#e7e7e3"
+        ]
+      },
+      "paper-surface": {
         "role": "neutral",
         "displayName": "Paper Surface",
         "canonical": "#ffffff",
         "tonalRamp": [
-          "#0b0b0b",
-          "#222222",
-          "#3a3a3a",
-          "#555555",
-          "#717171",
-          "#8f8f8f",
-          "#bebebe",
+          "#262523",
+          "#494744",
+          "#6e6c68",
+          "#96938e",
+          "#bebcb7",
+          "#dfddd8",
+          "#f3f2ef",
           "#ffffff"
         ]
       },
-      "neutral-ink": {
+      "surface-recessed": {
         "role": "neutral",
-        "displayName": "Plum Ink",
-        "canonical": "#302942",
+        "displayName": "Surface Recessed",
+        "canonical": "#ebebea",
         "tonalRamp": [
-          "#0c0a0f",
-          "#231f2b",
-          "#302942",
-          "#57506c",
-          "#746d88",
-          "#918ba2",
-          "#bfbbca",
-          "#efeef3"
+          "#242423",
+          "#444341",
+          "#686663",
+          "#8e8c88",
+          "#b5b3ae",
+          "#d4d2ce",
+          "#e3e2df",
+          "#ebebea"
         ]
       },
-      "neutral-muted": {
+      "obsidian-ink": {
         "role": "neutral",
-        "displayName": "Muted Plum Text",
-        "canonical": "#60546f",
+        "displayName": "Obsidian Ink",
+        "canonical": "#171614",
         "tonalRamp": [
-          "#0c0a0f",
-          "#241f2a",
-          "#3f3649",
-          "#60546f",
-          "#776c86",
-          "#948aa0",
-          "#c1bbc9",
-          "#efedf2"
+          "#171614",
+          "#2b2926",
+          "#45423d",
+          "#635e57",
+          "#857f76",
+          "#ada79e",
+          "#d4cfc6",
+          "#f2efe9"
         ]
       },
-      "on-primary": {
+      "graphite-secondary": {
         "role": "neutral",
-        "displayName": "On Violet",
+        "displayName": "Graphite Secondary",
+        "canonical": "#48443d",
+        "tonalRamp": [
+          "#1a1815",
+          "#312e29",
+          "#48443d",
+          "#686259",
+          "#8c857a",
+          "#b2aba0",
+          "#d6d1c8",
+          "#f1eee8"
+        ]
+      },
+      "stone-muted": {
+        "role": "neutral",
+        "displayName": "Stone Muted",
+        "canonical": "#57534a",
+        "tonalRamp": [
+          "#1c1b18",
+          "#38352f",
+          "#57534a",
+          "#777266",
+          "#9a9487",
+          "#bdb7aa",
+          "#dcd7cd",
+          "#f2efe9"
+        ]
+      },
+      "ledger-rule": {
+        "role": "neutral",
+        "displayName": "Ledger Rule",
+        "canonical": "#cbc9c2",
+        "tonalRamp": [
+          "#22211f",
+          "#413f3b",
+          "#64615b",
+          "#8a877f",
+          "#b0ada5",
+          "#cbc9c2",
+          "#e2e0da",
+          "#f4f3ef"
+        ]
+      },
+      "ledger-rule-soft": {
+        "role": "neutral",
+        "displayName": "Ledger Rule Soft",
+        "canonical": "#dedcd6",
+        "tonalRamp": [
+          "#232220",
+          "#43413d",
+          "#67645e",
+          "#8d8a82",
+          "#b3b0a8",
+          "#d0cec7",
+          "#dedcd6",
+          "#f5f4f0"
+        ]
+      },
+      "on-ink": {
+        "role": "neutral",
+        "displayName": "On Ink White",
         "canonical": "#ffffff",
         "tonalRamp": [
-          "#0b0b0b",
-          "#222222",
-          "#3a3a3a",
-          "#555555",
-          "#717171",
-          "#8f8f8f",
-          "#bebebe",
+          "#262523",
+          "#494744",
+          "#6e6c68",
+          "#96938e",
+          "#bebcb7",
+          "#dfddd8",
+          "#f3f2ef",
           "#ffffff"
         ]
       },
-      "state-success": {
-        "role": "semantic",
-        "displayName": "Connection Green",
-        "canonical": "#216548",
+      "carbon-ground-dark": {
+        "role": "neutral",
+        "displayName": "Carbon Ground (Dark)",
+        "canonical": "#121316",
         "tonalRamp": [
-          "#040e08",
-          "#0c281b",
-          "#154430",
-          "#216548",
-          "#438063",
-          "#6c9b83",
-          "#a9c6b6",
-          "#e8f1ec"
+          "#121316",
+          "#1b1d22",
+          "#262932",
+          "#3a3f4c",
+          "#585f70",
+          "#828a9c",
+          "#b8becc",
+          "#e9ecf2"
         ]
       },
-      "state-warning": {
-        "role": "semantic",
-        "displayName": "Caution Amber",
-        "canonical": "#88550b",
+      "carbon-surface-dark": {
+        "role": "neutral",
+        "displayName": "Carbon Surface (Dark)",
+        "canonical": "#1b1d22",
         "tonalRamp": [
-          "#120902",
-          "#321c02",
-          "#503412",
-          "#88550b",
-          "#976629",
-          "#af865a",
-          "#d2b99e",
-          "#f6ede4"
+          "#121316",
+          "#1b1d22",
+          "#262932",
+          "#3b404d",
+          "#5b6273",
+          "#868ea0",
+          "#bac0ce",
+          "#eaedf3"
         ]
       },
-      "state-error": {
-        "role": "semantic",
-        "displayName": "Failure Berry",
-        "canonical": "#b0334b",
+      "vermilion-obi-dark": {
+        "role": "primary",
+        "displayName": "Vermilion Obi (Dark)",
+        "canonical": "#b83515",
         "tonalRamp": [
-          "#190406",
-          "#400b16",
-          "#6b1327",
-          "#9a1b39",
-          "#b0334b",
-          "#ce6e79",
-          "#e8abb0",
-          "#fee8ea"
+          "#2e0d05",
+          "#511608",
+          "#77210c",
+          "#9a2b10",
+          "#b83515",
+          "#da6649",
+          "#f0a997",
+          "#fcebe5"
         ]
       },
-      "state-info": {
-        "role": "semantic",
-        "displayName": "Information Blue",
-        "canonical": "#2e64a1",
+      "vermilion-accent-dark": {
+        "role": "primary",
+        "displayName": "Vermilion Accent (Dark)",
+        "canonical": "#f07655",
         "tonalRamp": [
-          "#040c17",
-          "#0c223c",
-          "#153b65",
-          "#2e64a1",
-          "#4174af",
-          "#6a92c2",
-          "#a7c0df",
-          "#e7effa"
+          "#3a1a12",
+          "#622a1c",
+          "#8f3c27",
+          "#be5135",
+          "#f07655",
+          "#f69d85",
+          "#fbc6b7",
+          "#feede7"
+        ]
+      },
+      "warm-chalk-dark": {
+        "role": "neutral",
+        "displayName": "Warm Chalk Ink (Dark)",
+        "canonical": "#f3eee4",
+        "tonalRamp": [
+          "#26231e",
+          "#49443b",
+          "#6e685c",
+          "#968f80",
+          "#bdb6a6",
+          "#dad3c4",
+          "#eae4d8",
+          "#f3eee4"
+        ]
+      },
+      "saffron-dark": {
+        "role": "secondary",
+        "displayName": "Saffron Marker (Dark)",
+        "canonical": "#f0b132",
+        "tonalRamp": [
+          "#302105",
+          "#583d0a",
+          "#835b10",
+          "#b37d18",
+          "#f0b132",
+          "#f5c768",
+          "#fae0a8",
+          "#fdf4de"
+        ]
+      },
+      "signal-online": {
+        "role": "semantic",
+        "displayName": "Signal Online",
+        "canonical": "#136b47",
+        "tonalRamp": [
+          "#0a291c",
+          "#0f422d",
+          "#136b47",
+          "#1e8f60",
+          "#43b584",
+          "#7ec2a2",
+          "#b7e0cc",
+          "#e2f3ea"
+        ]
+      },
+      "signal-warn": {
+        "role": "semantic",
+        "displayName": "Signal Warn",
+        "canonical": "#8a5406",
+        "tonalRamp": [
+          "#2a1903",
+          "#4d2e05",
+          "#704406",
+          "#8a5406",
+          "#b6781c",
+          "#deb664",
+          "#eed59e",
+          "#fbf0d6"
+        ]
+      },
+      "signal-error": {
+        "role": "semantic",
+        "displayName": "Signal Error",
+        "canonical": "#b42614",
+        "tonalRamp": [
+          "#2d0905",
+          "#521109",
+          "#7b190d",
+          "#9a2011",
+          "#b42614",
+          "#d95d4c",
+          "#eaa49a",
+          "#fdeae5"
+        ]
+      },
+      "signal-info": {
+        "role": "semantic",
+        "displayName": "Signal Info",
+        "canonical": "#1d4f91",
+        "tonalRamp": [
+          "#0a1c36",
+          "#12325e",
+          "#1d4f91",
+          "#2f6ec2",
+          "#5992db",
+          "#8eb2df",
+          "#c1d7f2",
+          "#e5effc"
+        ]
+      },
+      "proto-tls": {
+        "role": "semantic",
+        "displayName": "Protocol TLS",
+        "canonical": "#157a52",
+        "tonalRamp": [
+          "#092b1d",
+          "#0e4931",
+          "#157a52",
+          "#229c6b",
+          "#3be39b",
+          "#83e4b8",
+          "#bcefd7",
+          "#e6f9f0"
+        ]
+      },
+      "proto-quic": {
+        "role": "semantic",
+        "displayName": "Protocol QUIC",
+        "canonical": "#1d4ed8",
+        "tonalRamp": [
+          "#0b1a4d",
+          "#132d80",
+          "#1d4ed8",
+          "#3b6ef0",
+          "#7cb5ff",
+          "#a9ccff",
+          "#d1e4ff",
+          "#edf4ff"
+        ]
+      },
+      "proto-wss": {
+        "role": "semantic",
+        "displayName": "Protocol WSS",
+        "canonical": "#c83b18",
+        "tonalRamp": [
+          "#300d05",
+          "#561809",
+          "#80240e",
+          "#a63013",
+          "#c83b18",
+          "#e56d4e",
+          "#f3ad9b",
+          "#fdede8"
+        ]
+      },
+      "proto-kcp": {
+        "role": "semantic",
+        "displayName": "Protocol KCP",
+        "canonical": "#b06708",
+        "tonalRamp": [
+          "#2c1903",
+          "#502e05",
+          "#7a4706",
+          "#9a5907",
+          "#b06708",
+          "#d69134",
+          "#ebc182",
+          "#fbf0dc"
+        ]
+      },
+      "proto-tcp": {
+        "role": "semantic",
+        "displayName": "Protocol TCP",
+        "canonical": "#475569",
+        "tonalRamp": [
+          "#161b22",
+          "#2a3340",
+          "#475569",
+          "#64748b",
+          "#8696ad",
+          "#a4b0c2",
+          "#cbd3df",
+          "#edf0f5"
         ]
       }
     },
     "typographyMeta": {
       "display": {
-        "displayName": "Setup Display",
-        "purpose": "The large setup heading only."
+        "displayName": "Display",
+        "purpose": "Onboarding hero headline on the vermilion setup visual column and zero-state index numerals."
+      },
+      "metric": {
+        "displayName": "Oversized Metric",
+        "purpose": "Tabular active-tunnel counter in the dashboard headline telemetry band."
       },
       "headline": {
-        "displayName": "Page Headline",
-        "purpose": "Page titles in the working views."
+        "displayName": "Headline",
+        "purpose": "Primary page titles (.page-title) and headline telemetry figures (.band-val)."
       },
       "title": {
-        "displayName": "Task Title",
-        "purpose": "Task and section headings."
+        "displayName": "Title",
+        "purpose": "Ledger bars, inspector headers, and panel section titles."
       },
       "body": {
-        "displayName": "Interface Body",
-        "purpose": "Default interface and explanatory copy."
+        "displayName": "Body",
+        "purpose": "Default interface copy, descriptions, and form controls."
       },
       "label": {
-        "displayName": "Field Label",
-        "purpose": "Control labels and compact interface metadata."
+        "displayName": "Label",
+        "purpose": "Form labels, inspector keys, filter tabs, and status stamps."
       },
       "mono": {
-        "displayName": "Technical Mono",
-        "purpose": "Commands, endpoints, identifiers, and code blocks."
+        "displayName": "Monospace",
+        "purpose": "Endpoints, npc:// launch commands, PIDs, uptimes, and live log streams."
       }
     },
     "shadows": [
       {
-        "name": "panel-soft",
-        "value": "0 1px 2px rgb(52 35 85 / 3%)",
-        "purpose": "Subtle separation on shared cards and panels in the light theme; the dark theme uses its black-tinted token."
+        "name": "shadow-sm",
+        "value": "none",
+        "purpose": "All flat working panels, ledger rows, buttons, and telemetry strips."
       },
       {
-        "name": "overlay-strong",
-        "value": "0 22px 70px rgb(35 22 58 / 18%)",
-        "purpose": "Modal dialogs and toast overlays in the light theme; the dark theme uses its black-tinted token."
+        "name": "shadow-md",
+        "value": "0 12px 32px rgb(23 22 20 / 12%)",
+        "purpose": "Light-mode floating popover menus such as the profile backup menu."
+      },
+      {
+        "name": "shadow-md-dark",
+        "value": "0 12px 32px rgb(0 0 0 / 28%)",
+        "purpose": "Dark-mode floating popover menus."
+      },
+      {
+        "name": "shadow-lg",
+        "value": "0 22px 64px rgb(23 22 20 / 24%)",
+        "purpose": "Light-mode ModalDialog panels and ToastStack alerts."
+      },
+      {
+        "name": "shadow-lg-dark",
+        "value": "0 22px 64px rgb(0 0 0 / 48%)",
+        "purpose": "Dark-mode ModalDialog panels and ToastStack alerts."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 3px #fceae4",
+        "purpose": "Active form input, select, textarea, and search-box focus halo (--accent-soft)."
+      },
+      {
+        "name": "dark-row-spotlight",
+        "value": "inset 0 0 0 1.5px #f07655",
+        "purpose": "Dark-mode selected tunnel route row spotlight border."
       }
     ],
     "motion": [
       {
-        "name": "ease",
+        "name": "ease-standard",
         "value": "cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "Shared ease curve for state transitions."
+        "purpose": "Expo-out easing shared across buttons, row highlights, modals, and page entries."
       },
       {
-        "name": "speed",
-        "value": "180ms",
-        "purpose": "Shared duration for button and input transitions."
+        "name": "duration-fast",
+        "value": "160ms",
+        "purpose": "Standard hover, border, color, and active press transition speed (--speed)."
+      },
+      {
+        "name": "page-enter",
+        "value": "200ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Subtle 4px vertical fade-in on shared .page mount."
+      },
+      {
+        "name": "step-enter",
+        "value": "260ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "5px step transition inside the 3-step SetupView onboarding flow."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.001ms",
+        "purpose": "Respects prefers-reduced-motion: reduce by collapsing all animations and transitions."
       }
     ],
     "breakpoints": [
       {
-        "name": "forms",
-        "value": "900px"
+        "name": "compact-row",
+        "value": "520px"
       },
       {
-        "name": "profile-panes",
-        "value": "860px"
+        "name": "logs-toolbar-wrap",
+        "value": "530px"
       },
       {
-        "name": "mobile-shell",
+        "name": "mobile-bottom-nav",
+        "value": "560px"
+      },
+      {
+        "name": "import-review-collapse",
+        "value": "680px"
+      },
+      {
+        "name": "page-compact",
         "value": "760px"
       },
       {
-        "name": "command-actions",
-        "value": "480px"
+        "name": "shell-compact",
+        "value": "860px"
       },
       {
-        "name": "tight-shell",
-        "value": "400px"
+        "name": "form-stack",
+        "value": "900px"
+      },
+      {
+        "name": "route-row-wrap",
+        "value": "960px"
+      },
+      {
+        "name": "logs-rail-wrap",
+        "value": "1000px"
+      },
+      {
+        "name": "setup-stack",
+        "value": "1040px"
+      },
+      {
+        "name": "profiles-narrow",
+        "value": "1100px"
+      },
+      {
+        "name": "obi-condensed",
+        "value": "1120px"
+      },
+      {
+        "name": "ledger-stack",
+        "value": "1140px"
       }
     ]
   },
   "components": [
     {
+      "name": "Obi Command Band",
+      "kind": "nav",
+      "refersTo": "obi-command-band",
+      "description": "64px full-bleed vermilion top bar replacing the desktop sidebar with active obsidian tab, saffron bottom rule, live pulse readout, and obsidian import CTA.",
+      "html": "<header class=\"ds-obi-bar\"><a class=\"ds-obi-brand\" href=\"#\"><span class=\"ds-obi-mark\" aria-hidden=\"true\"><svg viewBox=\"0 0 48 48\" fill=\"none\"><rect x=\"1.5\" y=\"1.5\" width=\"45\" height=\"45\" rx=\"8\" fill=\"#171614\" stroke=\"rgba(253,250,244,0.24)\" stroke-width=\"1.5\"/><path d=\"M14.6 34.6V13.8\" stroke=\"#5be7c8\" stroke-width=\"5.2\" stroke-linecap=\"round\"/><path d=\"M33.4 34.6V13.8\" stroke=\"#8fa3ff\" stroke-width=\"5.2\" stroke-linecap=\"round\"/><path d=\"M17.4 17.3 30.6 30.4\" stroke=\"#bffcf1\" stroke-opacity=\"0.55\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg></span><span class=\"ds-obi-copy\"><strong>NPC GUI</strong><small>NPS 隧道客户端 · v0.26</small></span></a><nav class=\"ds-obi-nav\" aria-label=\"主导航\"><a class=\"ds-obi-tab ds-is-active\" href=\"#\" aria-current=\"page\">总览<span class=\"ds-obi-count\">4</span></a><a class=\"ds-obi-tab\" href=\"#\">连接</a><a class=\"ds-obi-tab\" href=\"#\">日志<span class=\"ds-obi-count\">128</span></a><a class=\"ds-obi-tab\" href=\"#\">设置</a></nav><div class=\"ds-obi-right\"><span class=\"ds-obi-pulse\"><span class=\"ds-pulse-dot\"></span>3 活跃</span><button class=\"ds-obi-cta\" type=\"button\">导入命令</button></div></header>",
+      "css": ".ds-obi-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; padding: 0 24px; background: var(--obi-bg, #b83211); color: var(--obi-text, #ffffff); border-bottom: 2px solid var(--obi-border, #171614); font-family: \"Archivo\", -apple-system, BlinkMacSystemFont, \"PingFang SC\", sans-serif; } .ds-obi-brand { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; } .ds-obi-mark { width: 34px; height: 34px; display: inline-flex; flex: none; } .ds-obi-mark svg { width: 100%; height: 100%; } .ds-obi-copy { display: flex; flex-direction: column; gap: 1px; } .ds-obi-copy strong { font-size: 17px; font-weight: 800; letter-spacing: 0.03em; line-height: 1.1; } .ds-obi-copy small { font-family: \"JetBrains Mono\", ui-monospace, monospace; font-size: 11px; color: var(--obi-text-muted, #fff3ee); } .ds-obi-nav { display: flex; align-items: stretch; height: 100%; gap: 2px; } .ds-obi-tab { display: inline-flex; align-items: center; gap: 7px; padding: 0 18px; color: var(--obi-text-muted, #fff3ee); text-decoration: none; font-size: 13.5px; font-weight: 700; border-bottom: 4px solid transparent; transition: background 160ms cubic-bezier(0.16, 1, 0.3, 1), color 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-obi-tab:hover { background: rgb(23 22 20 / 16%); color: #ffffff; } .ds-obi-tab.ds-is-active { background: var(--obi-active-bg, #171614); color: var(--obi-active-text, #ffffff); border-bottom-color: var(--obi-active-bar, #e5a01a); } .ds-obi-tab:focus-visible, .ds-obi-cta:focus-visible { outline: 2px solid #fdfaf4; outline-offset: -3px; } .ds-obi-count { padding: 1px 6px; border-radius: 2px; background: rgb(23 22 20 / 34%); color: #ffffff; font-family: \"JetBrains Mono\", ui-monospace, monospace; font-size: 11px; font-weight: 700; } .ds-obi-tab.ds-is-active .ds-obi-count { background: rgb(229 160 26 / 22%); color: var(--obi-active-bar, #e5a01a); } .ds-obi-right { display: flex; align-items: center; gap: 8px; } .ds-obi-pulse { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 11px; border-radius: 3px; border: 1px solid rgb(255 255 255 / 32%); background: rgb(23 22 20 / 32%); font-family: \"JetBrains Mono\", ui-monospace, monospace; font-size: 12px; font-weight: 600; } .ds-pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #4ef0aa; } .ds-obi-cta { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 3px; border: 1.5px solid #171614; background: #171614; color: #fdfaf4; font-size: 13px; font-weight: 700; cursor: pointer; transition: background 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-obi-cta:hover { background: #2b2926; } .ds-obi-cta:active { transform: translateY(1px); }"
+    },
+    {
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Accent action for the main parse or save step.",
-      "html": "<button class=\"ds-btn-primary\" type=\"button\">解析命令</button>",
-      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border:1px solid var(--accent);border-radius:var(--radius-sm);background:var(--accent);color:var(--accent-on);font:550 14px/1 var(--font-sans);white-space:nowrap;transition:background var(--speed) var(--ease),border-color var(--speed) var(--ease),transform var(--speed) var(--ease),box-shadow var(--speed) var(--ease)}\n.ds-btn-primary:hover:not(:disabled){background:var(--accent-strong);border-color:var(--accent-strong)}\n.ds-btn-primary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-btn-primary:active:not(:disabled){transform:translateY(1px)}\n.ds-btn-primary:disabled{opacity:.45;cursor:not-allowed}"
+      "description": "High-contrast vermilion trigger for primary operational commands such as starting all tunnels or committing an import.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/></svg><span>全部启动</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: var(--radius-sm, 3px); border: 1.5px solid var(--accent-btn, #b83211); background: var(--accent-btn, #b83211); color: var(--accent-on, #ffffff); font-family: \"Archivo\", -apple-system, BlinkMacSystemFont, \"PingFang SC\", sans-serif; font-size: 13.5px; font-weight: 700; line-height: 1; cursor: pointer; transition: background 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary:hover { background: var(--accent-btn-hover, #9a280d); border-color: var(--accent-btn-hover, #9a280d); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent, #b33010); outline-offset: 2px; }"
     },
     {
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "Neutral alternative action beside the primary task.",
-      "html": "<button class=\"ds-btn-secondary\" type=\"button\">手动新建</button>",
-      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--surface-3);color:var(--text);font:550 14px/1 var(--font-sans);white-space:nowrap;transition:background var(--speed) var(--ease),border-color var(--speed) var(--ease),transform var(--speed) var(--ease)}\n.ds-btn-secondary:hover:not(:disabled){background:var(--surface-hover);border-color:var(--border-strong)}\n.ds-btn-secondary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-btn-secondary:active:not(:disabled){transform:translateY(1px)}\n.ds-btn-secondary:disabled{opacity:.45;cursor:not-allowed}"
+      "description": "Ink-bordered paper button for non-destructive secondary commands like stopping, editing, or exporting.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" aria-hidden=\"true\"><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/></svg><span>全部停止</span></button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: var(--radius-sm, 3px); border: 1.5px solid var(--border-strong, #171614); background: var(--surface, #ffffff); color: var(--text, #171614); font-family: \"Archivo\", -apple-system, BlinkMacSystemFont, \"PingFang SC\", sans-serif; font-size: 13.5px; font-weight: 700; line-height: 1; cursor: pointer; transition: background 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-secondary:hover { background: var(--surface-2, #ebebea); } .ds-btn-secondary:active { transform: translateY(1px); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--accent, #b33010); outline-offset: 2px; }"
     },
     {
-      "name": "Ghost Button",
+      "name": "Ink Button",
       "kind": "button",
-      "refersTo": "button-ghost",
-      "description": "Low-emphasis action that stays transparent until hover.",
-      "html": "<button class=\"ds-btn-ghost\" type=\"button\">取消</button>",
-      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--text-2);font:550 14px/1 var(--font-sans);white-space:nowrap;transition:background var(--speed) var(--ease),color var(--speed) var(--ease),transform var(--speed) var(--ease)}\n.ds-btn-ghost:hover:not(:disabled){background:var(--surface-2);color:var(--text)}\n.ds-btn-ghost:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-btn-ghost:active:not(:disabled){transform:translateY(1px)}\n.ds-btn-ghost:disabled{opacity:.45;cursor:not-allowed}"
+      "refersTo": "button-ink",
+      "description": "Solid obsidian action button used for creation triggers (e.g. 新建连接) without competing against vermilion alerts.",
+      "html": "<button class=\"ds-btn-ink\" type=\"button\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg><span>新建连接</span></button>",
+      "css": ".ds-btn-ink { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: var(--radius-sm, 3px); border: 1.5px solid var(--ink, #171614); background: var(--ink, #171614); color: var(--ink-on, #ffffff); font-family: \"Archivo\", -apple-system, BlinkMacSystemFont, \"PingFang SC\", sans-serif; font-size: 13.5px; font-weight: 700; line-height: 1; cursor: pointer; transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-ink:hover { opacity: 0.9; } .ds-btn-ink:active { transform: translateY(1px); } .ds-btn-ink:focus-visible { outline: 2px solid var(--accent, #b33010); outline-offset: 2px; }"
     },
     {
-      "name": "Danger Button",
-      "kind": "button",
-      "refersTo": "button-danger",
-      "description": "Destructive action with the error palette.",
-      "html": "<button class=\"ds-btn-danger\" type=\"button\">删除</button>",
-      "css": ".ds-btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border:1px solid var(--error);border-radius:var(--radius-sm);background:var(--error-soft);color:var(--error);font:550 14px/1 var(--font-sans);white-space:nowrap;transition:background var(--speed) var(--ease),border-color var(--speed) var(--ease),transform var(--speed) var(--ease)}\n.ds-btn-danger:hover:not(:disabled){background:var(--error-soft);border-color:var(--error)}\n.ds-btn-danger:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-btn-danger:active:not(:disabled){transform:translateY(1px)}\n.ds-btn-danger:disabled{opacity:.45;cursor:not-allowed}"
-    },
-    {
-      "name": "Text Input",
+      "name": "Technical Input & Select",
       "kind": "input",
       "refersTo": "input",
-      "description": "Standard text field with the shared border and focus treatment.",
-      "html": "<label class=\"ds-field\"><span>服务端地址</span><input class=\"ds-input\" type=\"text\" placeholder=\"host:port\" /></label>",
-      "css": ".ds-field{display:flex;flex-direction:column;gap:7px;color:var(--text);font:600 12.5px/1.5 var(--font-sans)}\n.ds-input{width:100%;min-height:38px;padding:8px 11px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font:400 14px/1.5 var(--font-sans);transition:border-color var(--speed) var(--ease),background var(--speed) var(--ease),box-shadow var(--speed) var(--ease)}\n.ds-input::placeholder{color:var(--text-4)}\n.ds-input:hover{border-color:var(--border-strong)}\n.ds-input:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}\n.ds-input:active{border-color:var(--border)}"
+      "description": "38px sharp-cornered form controls with 1.5px rules, monospace endpoint typography, and 3px vermilion focus halo.",
+      "html": "<div class=\"ds-field-pair\"><label class=\"ds-field\"><span class=\"ds-label\">服务端地址</span><input class=\"ds-input ds-mono\" type=\"text\" value=\"nps.example.test:8024\" /></label><label class=\"ds-field\"><span class=\"ds-label\">连接方式</span><select class=\"ds-select\"><option>TLS</option><option>QUIC</option><option>自动协商（auto）</option></select></label></div>",
+      "css": ".ds-field-pair { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; font-family: \"Archivo\", -apple-system, BlinkMacSystemFont, \"PingFang SC\", sans-serif; } .ds-field { display: flex; flex-direction: column; gap: 6px; } .ds-label { font-size: 12.5px; font-weight: 700; color: var(--text, #171614); } .ds-input, .ds-select { width: 100%; min-height: 38px; padding: 8px 11px; border: 1.5px solid var(--border, #cbc9c2); border-radius: var(--radius-sm, 3px); background: var(--surface, #ffffff); color: var(--text, #171614); font-size: 14px; box-sizing: border-box; transition: border-color 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-mono { font-family: \"JetBrains Mono\", ui-monospace, monospace; font-size: 12.5px; font-variant-numeric: tabular-nums; } .ds-select { appearance: none; padding-right: 30px; background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%23171614' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\"); background-position: right 10px center; background-size: 12px 12px; background-repeat: no-repeat; } .ds-input:hover, .ds-select:hover { border-color: var(--border-strong, #171614); } .ds-input:focus-visible, .ds-select:focus-visible { outline: none; border-color: var(--accent, #b33010); box-shadow: 0 0 0 3px var(--accent-soft, #fceae4); }"
     },
     {
-      "name": "Navigation Item",
-      "kind": "nav",
-      "refersTo": "navigation-item",
-      "description": "Active route in the desktop rail or mobile top bar.",
-      "html": "<nav><a class=\"ds-nav-item ds-active\" href=\"/profiles\">连接</a></nav>",
-      "css": ".ds-nav-item{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 13px;border:1px solid transparent;border-radius:var(--radius-sm);color:var(--text-2);font:550 14px/1.5 var(--font-sans);text-decoration:none;transition:background var(--speed) var(--ease),color var(--speed) var(--ease)}\n.ds-nav-item:hover{background:var(--surface-hover);color:var(--text)}\n.ds-nav-item.ds-active{background:var(--rail-active);border-color:var(--accent-border);color:var(--accent)}\n.ds-nav-item:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-nav-item:active{color:var(--text)}"
-    },
-    {
-      "name": "Status Chip",
+      "name": "Status Stamps & Ranked Rings",
       "kind": "chip",
-      "refersTo": "status-badge",
-      "description": "Compact state label with text and an optional status dot.",
-      "html": "<span class=\"ds-status ds-status-ok\"><span class=\"ds-status-dot\"></span>在线</span>",
-      "css": ".ds-status{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border:1px solid var(--ok-border);border-radius:999px;background:var(--ok-soft);color:var(--ok);font:600 12px/1 var(--font-sans);white-space:nowrap}\n.ds-status-dot{width:6px;height:6px;flex:none;border-radius:50%;background:var(--ok)}\n.ds-status:hover{border-color:var(--ok-border)}\n.ds-status:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-status:active{background:var(--ok-soft)}"
+      "refersTo": "status-stamp",
+      "description": "Sharp 3px rectangular status stamps paired with 16px ranked concentric rings across online, reconnecting, error, stopping, and idle states.",
+      "html": "<div class=\"ds-status-row\"><span class=\"ds-status-pair\"><span class=\"ds-ring ds-ring-ok\" aria-hidden=\"true\"></span><span class=\"ds-stamp ds-stamp-ok\">在线</span></span><span class=\"ds-status-pair\"><span class=\"ds-ring ds-ring-warn\" aria-hidden=\"true\"></span><span class=\"ds-stamp ds-stamp-warn\">重连中</span></span><span class=\"ds-status-pair\"><span class=\"ds-ring ds-ring-err\" aria-hidden=\"true\"></span><span class=\"ds-stamp ds-stamp-err\">异常</span></span><span class=\"ds-status-pair\"><span class=\"ds-ring ds-ring-info\" aria-hidden=\"true\"></span><span class=\"ds-stamp ds-stamp-info\">停止中</span></span><span class=\"ds-status-pair\"><span class=\"ds-ring\" aria-hidden=\"true\"></span><span class=\"ds-stamp\">已停止</span></span></div>",
+      "css": ".ds-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-family: \"Archivo\", -apple-system, BlinkMacSystemFont, \"PingFang SC\", sans-serif; } .ds-status-pair { display: inline-flex; align-items: center; gap: 7px; } .ds-ring { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid #635e54; display: inline-grid; place-items: center; box-sizing: border-box; } .ds-ring::after { content: \"\"; width: 6px; height: 6px; border-radius: 50%; background: transparent; } .ds-ring-ok { border-color: var(--ok, #136b47); } .ds-ring-ok::after { background: var(--ok, #136b47); } .ds-ring-warn { border-color: var(--warn, #8a5406); } .ds-ring-warn::after { background: var(--warn, #8a5406); } .ds-ring-err { border-color: var(--error, #b42614); } .ds-ring-err::after { background: var(--error, #b42614); } .ds-ring-info { border-color: var(--info, #1d4f91); } .ds-ring-info::after { background: var(--info, #1d4f91); } .ds-stamp { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: var(--radius-sm, 3px); border: 1.5px solid var(--border, #cbc9c2); background: var(--surface-2, #ebebea); color: var(--text-3, #57534a); font-size: 12px; font-weight: 800; letter-spacing: 0.02em; } .ds-stamp-ok { color: var(--ok, #136b47); border-color: var(--ok, #136b47); background: var(--ok-soft, #e2f3ea); } .ds-stamp-warn { color: var(--warn, #8a5406); border-color: var(--warn-border, #deb664); background: var(--warn-soft, #fbf0d6); } .ds-stamp-err { color: var(--error, #b42614); border-color: var(--error-border, #df8b7c); background: var(--error-soft, #fdeae5); } .ds-stamp-info { color: var(--info, #1d4f91); border-color: var(--info-border, #8eb2df); background: var(--info-soft, #e5effc); }"
     },
     {
-      "name": "Work Panel",
+      "name": "Protocol Color Bar Chips",
+      "kind": "chip",
+      "refersTo": "status-stamp",
+      "description": "Industrial 10px x 6px transport swatches inside 2px-radius ink-framed chips for rapid scanning in ledger rows.",
+      "html": "<div class=\"ds-proto-row\"><span class=\"ds-proto-chip\"><i class=\"ds-proto-bar ds-p-tls\"></i>TLS</span><span class=\"ds-proto-chip\"><i class=\"ds-proto-bar ds-p-quic\"></i>QUIC</span><span class=\"ds-proto-chip\"><i class=\"ds-proto-bar ds-p-wss\"></i>WSS</span><span class=\"ds-proto-chip\"><i class=\"ds-proto-bar ds-p-kcp\"></i>KCP</span><span class=\"ds-proto-chip\"><i class=\"ds-proto-bar ds-p-tcp\"></i>TCP</span><span class=\"ds-proto-chip\"><i class=\"ds-proto-bar ds-p-auto\"></i>AUTO</span></div>",
+      "css": ".ds-proto-row { display: flex; flex-wrap: wrap; gap: 8px; } .ds-proto-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border: 1px solid var(--border-strong, #171614); border-radius: 2px; background: var(--bg-soft, #e7e7e3); color: var(--text, #171614); font-family: \"JetBrains Mono\", ui-monospace, monospace; font-size: 11px; font-weight: 700; } .ds-proto-bar { display: inline-block; width: 10px; height: 6px; border-radius: 1px; } .ds-p-tls { background: var(--proto-tls, #157a52); } .ds-p-quic { background: var(--proto-quic, #1d4ed8); } .ds-p-wss { background: var(--proto-wss, #c83b18); } .ds-p-kcp { background: var(--proto-kcp, #b06708); } .ds-p-tcp { background: var(--proto-tcp, #475569); } .ds-p-auto { background: var(--proto-auto, #171614); }"
+    },
+    {
+      "name": "Ruled Tunnel Route Row",
       "kind": "card",
-      "refersTo": "panel",
-      "description": "Flat, bordered work surface with a restrained shadow.",
-      "html": "<section class=\"ds-panel\"><strong>连接档案</strong><p>配置、状态与编辑控件</p></section>",
-      "css": ".ds-panel{padding:20px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);color:var(--text);box-shadow:var(--shadow-sm);font:400 14px/1.5 var(--font-sans)}\n.ds-panel strong{font-weight:650}\n.ds-panel p{margin:6px 0 0;color:var(--text-2);font-size:12.5px}\n.ds-panel:hover{border-color:var(--border)}\n.ds-panel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.ds-panel:active{box-shadow:var(--shadow-sm)}"
+      "refersTo": "route-row-selected",
+      "description": "Signature full-width tunnel ledger row showing ranked ring, identity, explicit local-to-remote route, and obsidian spotlight selection.",
+      "html": "<div class=\"ds-ledger-frame\"><article class=\"ds-route-row ds-is-selected\"><span class=\"ds-rr-ring\" aria-hidden=\"true\"></span><div class=\"ds-rr-id\"><strong>办公内网跳板 <span class=\"ds-auto-tag\">AUTO</span></strong><small>PID 48210 · 稳定运行 14h 22m</small></div><div class=\"ds-rr-route\"><span>本机 npc</span><span class=\"ds-rr-dash\">──</span><span class=\"ds-rr-proto\"><i></i>TLS</span><span class=\"ds-rr-dash\">──▶</span><span class=\"ds-rr-host\">nps.example.test:8024</span></div><span class=\"ds-rr-stamp\">在线</span><div class=\"ds-rr-actions\"><button class=\"ds-mini-btn\" type=\"button\">日志</button><button class=\"ds-mini-btn\" type=\"button\">停止</button></div></article><article class=\"ds-route-row ds-is-error\"><span class=\"ds-rr-ring ds-err\" aria-hidden=\"true\"></span><div class=\"ds-rr-id\"><strong>测试集群通道</strong><small>异常中断 · 2 分钟前</small></div><div class=\"ds-rr-route\"><span>本机 npc</span><span class=\"ds-rr-dash\">──</span><span class=\"ds-rr-proto ds-proto-dark\"><i class=\"ds-bar-wss\"></i>WSS</span><span class=\"ds-rr-dash\">──▶</span><span class=\"ds-rr-host\">edge.example.test:443</span></div><span class=\"ds-rr-stamp ds-err\">异常</span><div class=\"ds-rr-actions\"><button class=\"ds-mini-btn ds-btn-light\" type=\"button\">日志</button><button class=\"ds-mini-btn ds-btn-start\" type=\"button\">启动</button></div></article></div>",
+      "css": ".ds-ledger-frame { border: 2px solid var(--border-strong, #171614); border-radius: var(--radius-md, 4px); overflow: hidden; font-family: \"Archivo\", -apple-system, BlinkMacSystemFont, \"PingFang SC\", sans-serif; } .ds-route-row { display: grid; grid-template-columns: 20px minmax(140px, 1fr) minmax(210px, 1.4fr) auto auto; align-items: center; gap: 12px; padding: 15px 18px; border-bottom: 1.5px solid var(--border, #cbc9c2); background: var(--surface, #ffffff); color: var(--text, #171614); transition: background 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-route-row:last-child { border-bottom: 0; } .ds-route-row.ds-is-selected { background: var(--ink, #171614); color: var(--ink-on, #ffffff); } .ds-route-row.ds-is-error { background: var(--error-soft, #fdeae5); } .ds-rr-ring { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid #4ef0aa; display: inline-grid; place-items: center; box-sizing: border-box; } .ds-rr-ring::after { content: \"\"; width: 6px; height: 6px; border-radius: 50%; background: #4ef0aa; } .ds-rr-ring.ds-err { border-color: var(--error, #b42614); } .ds-rr-ring.ds-err::after { background: var(--error, #b42614); } .ds-rr-id { display: flex; flex-direction: column; gap: 3px; min-width: 0; } .ds-rr-id strong { font-size: 14.5px; font-weight: 800; display: inline-flex; align-items: center; gap: 6px; } .ds-rr-id small { font-family: \"JetBrains Mono\", ui-monospace, monospace; font-size: 12px; color: #c2bcb2; font-variant-numeric: tabular-nums; } .ds-route-row.ds-is-error .ds-rr-id small { color: var(--text-3, #57534a); } .ds-auto-tag { padding: 1px 6px; border: 1px solid rgb(253 250 244 / 28%); border-radius: 2px; color: #e5a01a; font-family: \"JetBrains Mono\", ui-monospace, monospace; font-size: 11px; font-weight: 700; } .ds-rr-route { display: flex; align-items: center; gap: 6px; font-family: \"JetBrains Mono\", ui-monospace, monospace; font-size: 12px; min-width: 0; } .ds-rr-dash { opacity: 0.6; font-size: 11px; } .ds-rr-proto { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border: 1px solid rgb(253 250 244 / 32%); border-radius: 2px; background: rgb(253 250 244 / 10%); font-size: 11px; font-weight: 700; } .ds-rr-proto i { display: inline-block; width: 10px; height: 6px; border-radius: 1px; background: #4ef0aa; } .ds-rr-proto.ds-proto-dark { border-color: var(--border-strong, #171614); background: var(--bg-soft, #e7e7e3); color: var(--text, #171614); } .ds-rr-proto i.ds-bar-wss { background: var(--proto-wss, #c83b18); } .ds-rr-host { font-weight: 600; } .ds-rr-stamp { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border-radius: 3px; border: 1.5px solid #4ef0aa; color: #4ef0aa; font-size: 12px; font-weight: 800; } .ds-rr-stamp.ds-err { border-color: var(--error-border, #df8b7c); background: var(--error-soft, #fdeae5); color: var(--error, #b42614); } .ds-rr-actions { display: flex; gap: 6px; } .ds-mini-btn { min-height: 30px; padding: 0 10px; border: 1.5px solid rgb(253 250 244 / 42%); border-radius: 3px; background: transparent; color: #fdfaf4; font-size: 12px; font-weight: 700; cursor: pointer; } .ds-mini-btn:hover { background: rgb(253 250 244 / 14%); } .ds-mini-btn:focus-visible { outline: 2px solid #fdfaf4; outline-offset: 2px; } .ds-mini-btn.ds-btn-light { border-color: var(--border-strong, #171614); color: var(--text, #171614); } .ds-mini-btn.ds-btn-light:hover { background: var(--surface-3, #e0dfdb); } .ds-mini-btn.ds-btn-start { background: var(--accent-btn, #b83211); border-color: var(--accent-btn, #b83211); color: #ffffff; } .ds-mini-btn.ds-btn-start:hover { background: var(--accent-btn-hover, #9a280d); }"
     },
     {
-      "name": "Source-to-Profile Review",
+      "name": "Source-to-Profile Import Review",
       "kind": "custom",
-      "refersTo": "import-review",
-      "description": "Aligned imported source key, destination label, and editable profile field.",
-      "html": "<div class=\"ds-mapping-row\"><code class=\"ds-source-key\">type</code><span class=\"ds-arrow\" aria-hidden=\"true\">→</span><label for=\"ds-conn-type\">连接方式</label><select id=\"ds-conn-type\" class=\"ds-mapping-input\"><option>自动协商（auto）</option></select></div>",
-      "css": ".ds-mapping-row{display:grid;grid-template-columns:minmax(100px,.7fr) 16px 88px minmax(140px,1fr);align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border-soft);font:400 13px/1.5 var(--font-sans)}\n.ds-source-key{color:var(--text-3);font:400 12px/1.5 var(--font-mono);overflow-wrap:anywhere}\n.ds-arrow{color:var(--text-3);text-align:center}\n.ds-mapping-row label{color:var(--text-2)}\n.ds-mapping-input{width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font:400 13px/1.5 var(--font-sans)}\n.ds-mapping-input:hover{border-color:var(--border-strong)}\n.ds-mapping-input:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}\n.ds-mapping-input:active{border-color:var(--border)}"
+      "refersTo": "input",
+      "description": "Four-column ruled mapping rows connecting parsed launch-command keys to editable profile fields with masked secret controls.",
+      "html": "<div class=\"ds-review\"><div class=\"ds-review-head\"><strong>核对导入字段</strong><span>密钥默认隐藏</span></div><div class=\"ds-map-row\"><code class=\"ds-map-key\">server</code><span class=\"ds-map-arrow\" aria-hidden=\"true\">→</span><label class=\"ds-map-label\">服务端地址</label><input class=\"ds-map-input\" type=\"text\" value=\"nps.example.test:8024\" /></div><div class=\"ds-map-row\"><code class=\"ds-map-key\">vkey</code><span class=\"ds-map-arrow\" aria-hidden=\"true\">→</span><label class=\"ds-map-label\">客户端密钥</label><input class=\"ds-map-input\" type=\"password\" value=\"placeholder-secret\" /></div></div>",
+      "css": ".ds-review { padding: 18px 20px; border: 1.5px solid var(--border, #cbc9c2); border-radius: var(--radius-md, 4px); background: var(--surface, #ffffff); color: var(--text, #171614); font-family: \"Archivo\", -apple-system, BlinkMacSystemFont, \"PingFang SC\", sans-serif; } .ds-review-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; } .ds-review-head strong { font-size: 15px; font-weight: 800; } .ds-review-head span { font-size: 12px; color: var(--text-3, #57534a); } .ds-map-row { display: grid; grid-template-columns: 110px 16px 88px minmax(0, 1fr); align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border-soft, #dedcd6); font-size: 13px; } .ds-map-key { font-family: \"JetBrains Mono\", ui-monospace, monospace; font-size: 12px; color: var(--text-3, #57534a); } .ds-map-arrow { color: var(--text-3, #57534a); } .ds-map-label { color: var(--text-2, #48443d); } .ds-map-input { width: 100%; min-height: 36px; padding: 7px 10px; border: 1.5px solid var(--border, #cbc9c2); border-radius: var(--radius-sm, 3px); background: var(--surface, #ffffff); color: var(--text, #171614); font-family: \"JetBrains Mono\", ui-monospace, monospace; font-size: 12.5px; box-sizing: border-box; } .ds-map-input:hover { border-color: var(--border-strong, #171614); } .ds-map-input:focus-visible { outline: none; border-color: var(--accent, #b33010); box-shadow: 0 0 0 3px var(--accent-soft, #fceae4); }"
     }
   ],
   "narrative": {
-    "northStar": "‘分色索引’ (Color-Indexed Workspace)",
-    "overview": "“分色索引” (Color-Indexed Workspace) treats the working surface like a technical loose-leaf field index: muted violet marks current navigation and selected context, while a warm lilac ground keeps long sessions visually registered. The cue is organizational, not decorative: everyday desktop structure stays in charge, not literal paper or binder mechanics.\n\nThe app stays calm and exact. A system UI sans carries scanning and controls; thin borders, aligned field rows, and restrained tonal changes keep configuration legible. Monospace appears where commands, endpoints, or raw identifiers benefit from exact alignment. The signature moment is source-to-profile review, where parsed launch fields map visibly to editable profile fields.\n\nLight and dark keep the same color roles across ambient conditions; system follows the operating system, while explicit light and dark choices remain available. Familiar controls and clear semantic state colors make the workspace practical rather than theatrical.",
+    "northStar": "侧标工作台 (Vermilion Obi Command Band)",
+    "overview": "\"侧标工作台\" draws from Japanese vinyl sleeve obi strips and printed editorial discography indexes: a single high-chroma vermilion command band spans the top edge of the window, holding global navigation, live tunnel telemetry, theme controls, and the quick-import action so the entire canvas below belongs to tunnel operations. This architecture rejects the conventional left-sidebar SaaS admin template and muted violet-gray dashboard chrome in favor of an unmistakable horizontal band above a crisp, ink-ruled ledger.\n\nBelow the obi band, the workspace behaves like a high-contrast technical ledger printed on studio chalk (`#f1f1ef`) in light mode and matte carbon (`#121316`) in dark mode. Giant tabular numerals announce active tunnel capacity without boxed KPI cards; full-width ruled rows map each local `npc` process across an industrial protocol color bar to its remote NPS server; and selecting any row spotlights it in solid obsidian (or vermilion-framed slate in dark mode) while updating the adjacent inspector and live log tail.\n\nBoth light and dark themes carry full obi-band commitment across long daylight and evening sessions, preserving accessible contrast across warm-chalk ink (`#171614` light / `#f3eee4` dark), hairline dividers, and paired semantic state stamps.",
     "keyCharacteristics": [
-      "Muted violet navigation sits on a warm lilac work ground.",
-      "Flat, line-defined surfaces keep connection data easy to scan.",
-      "System UI sans keeps copy readable at 14px; compact metadata starts at 12px.",
-      "Source-to-profile field mapping is the signature; decorative paper controls are not."
+      "A 64px full-bleed vermilion obi command band replaces the traditional desktop sidebar; below 560px, navigation docks to a 4-tab obsidian bottom bar.",
+      "Warm studio chalk (`#f1f1ef`) and matte carbon (`#121316`) grounds pair with 1.5px–2px ink rules instead of drop-shadowed cards.",
+      "Self-hosted `Archivo` carries display numerals, titles, and UI copy; self-hosted `JetBrains Mono` aligns endpoints, PIDs, commands, and live logs.",
+      "Five operational signatures govern scanning: oversized tabular headline counts, industrial protocol color bars, ranked status rings, active-row spotlighting, and explicit local-to-remote route lines with inline error stamps."
     ],
     "rules": [
       {
-        "name": "The Index, Not the Artifact Rule",
-        "body": "Use regional color for wayfinding and selection; keep the loose-leaf idea in information organization, not literal paper mechanics or fake chrome.",
+        "name": "The Obi Band Anchors the Frame Rule",
+        "body": "Keep high-chroma vermilion concentrated on the top obi command band, primary action triggers, and the onboarding split panel; let chalk, carbon, and obsidian ink hold the working ledger quiet so runtime alerts stand out immediately.",
         "section": "colors"
       },
       {
-        "name": "The Line Before the Lift Rule",
-        "body": "Separate working areas with tonal value and one-pixel borders; reserve strong shadow for modal and toast overlays.",
+        "name": "The Hue Plus Shape Signal Rule",
+        "body": "Never encode tunnel state by color alone; pair every semantic hue with an explicit Chinese status label, ranked ring/dot geometry, or diagnostic stamp.",
+        "section": "colors"
+      },
+      {
+        "name": "The Rule Before the Lift Rule",
+        "body": "Separate adjacent workspaces with 1.5px–2px structural borders and chalk/carbon tonal shifts; introduce shadows only when a surface floats over the canvas.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "**Do** keep the muted violet accent on navigation, selection, primary actions, and keyboard focus.",
-      "**Do** preserve the system, light, and dark role mapping and use the paired semantic status palettes.",
-      "**Do** favor 14px body and 12px metadata; reserve monospace for commands, endpoints, identifiers, and code values.",
-      "**Do** show imported source keys beside the editable profile fields they feed, with credentials in standard masked controls.",
-      "**Do** keep familiar buttons, selects, inputs, and textareas; retain the 188px rail and 760px mobile shell switch."
+      "Do keep the `64px` full-bleed Vermilion Obi Command Band (`#b83211` light / `#b83515` dark) pinned at the top on desktop and dock navigation to the 4-tab obsidian bottom bar below `560px`.",
+      "Do use self-hosted `Archivo` (`500–800`) for display numerals, headlines, and UI text, and `JetBrains Mono` (`400–700`) with `tabular-nums` for endpoints, PIDs, launch commands, and log output.",
+      "Do preserve light (`#f1f1ef` chalk ground / `#171614` ink) and dark (`#121316` carbon ground / `#f3eee4` ink) parity, ensuring `>= 4.5:1` contrast on both obi controls and spotlighted route rows.",
+      "Do separate panels, telemetry strips, and ledger rows with `1.5px–2px` borders and flat tonal steps (`--shadow-sm: none`), reserving `--shadow-md` and `--shadow-lg` strictly for popovers, modals, and toasts.",
+      "Do keep sharp editorial radii (`3px` controls/stamps, `4px` panels/modals, `2px` micro-chips) and pair every semantic color with text labels and ranked ring/dot geometry.",
+      "Do preserve the explicit local-to-remote route line (`本机 npc ── [bar PROTO] ──▶ target`), industrial protocol color bars, and masked credential controls in `ImportReview.vue`."
     ],
     "donts": [
-      "**Don't** turn “分色索引” into literal binder tabs, paper textures, page stacks, or fake window chrome.",
-      "**Don't** use a neon, glossy, or gradient-led dashboard treatment.",
-      "**Don't** signal runtime state with purple alone or color alone; preserve readable labels and semantic state colors.",
-      "**Don't** replace standard form controls with bespoke illustrated controls."
+      "Don't reintroduce a desktop left navigation sidebar, muted violet accent palette, or boxed KPI stat cards in place of the top obi command band and ruled headline telemetry strip.",
+      "Don't round buttons, status stamps, or filter chips into pill shapes (`999px` is reserved for `ProgressBar` tracks; circles are reserved for functional status rings and dots).",
+      "Don't add ambient drop shadows, glassmorphic blurs, or decorative gradients to working panels, ledger rows, or buttons (preserve the existing `BrandMark.vue` SVG asset unchanged).",
+      "Don't drop self-hosted `Archivo` and `JetBrains Mono` for bare system display faces, or disable `tabular-nums` on live counters, PIDs, and timestamps.",
+      "Don't signal online, reconnecting, or error states with color alone or hide recovery hints behind hover-only tooltips.",
+      "Don't put real `vkey` values, credentials, or user-specific server addresses into documentation, sample rows, or component snippets."
     ]
   },
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "8374cbc09e96c5109aa4aeddb197bf9db77c5bc05a503437e8289261dfe3d8b1"
+    "digest": "a20eb95dfe5259ac653616b0ce6198be5a3a5e05491e71c780244d99d7a81ea8"
   }
 }

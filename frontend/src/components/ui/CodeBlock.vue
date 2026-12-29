@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { Check, Copy } from "lucide-vue-next";
+import { useAppStore } from "@/stores/app";
 
 const props = withDefaults(
   defineProps<{
@@ -12,6 +13,7 @@ const props = withDefaults(
   { title: "", copyable: true, maxHeight: "440px" },
 );
 
+const app = useAppStore();
 const copied = ref(false);
 let timer: number | undefined;
 
@@ -24,14 +26,16 @@ async function copy(): Promise<void> {
       el.value = props.code;
       document.body.appendChild(el);
       el.select();
-      document.execCommand("copy");
+      const ok = document.execCommand("copy");
       document.body.removeChild(el);
+      if (!ok) throw new Error("clipboard unavailable");
     }
     copied.value = true;
     window.clearTimeout(timer);
     timer = window.setTimeout(() => (copied.value = false), 1600);
   } catch {
     copied.value = false;
+    app.toast("warn", "无法访问剪贴板", "请手动选中代码内容后复制");
   }
 }
 </script>
@@ -61,9 +65,9 @@ async function copy(): Promise<void> {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 7px;
+  padding: 3px 8px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-2);
   font-size: 12px;

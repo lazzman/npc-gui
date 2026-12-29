@@ -45,7 +45,7 @@ const width = computed(() => Math.max(0, Math.min(100, props.value || 0)))
 }
 
 .tone-accent span {
-  background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+  background: var(--accent);
 }
 
 .tone-warn span {
@@ -62,7 +62,7 @@ const width = computed(() => Math.max(0, Math.min(100, props.value || 0)))
 
 .progress.indeterminate span {
   width: 38%;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background: var(--accent);
   animation: indeterminate 1.15s var(--ease) infinite;
 }
 

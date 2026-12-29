@@ -18,16 +18,28 @@ const profiles = useProfilesStore();
 const app = useAppStore();
 const committing = ref(false);
 const busy = computed(() => committing.value || profiles.importCommitInFlight);
+const modKey = computed(() =>
+  app.appInfo?.os === "darwin" ||
+  (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform))
+    ? "⌘"
+    : "Ctrl+",
+);
 const {
   raw,
   preview,
   parsing,
   showSource,
+  sourceInput,
+  sourceToggle,
+  focusSource,
+  toggleSource,
   chosen,
   canParse,
   canCommit,
   parse,
 } = useCommandPreview(() => busy.value);
+
+defineExpose({ focusSource });
 
 async function commit(): Promise<void> {
   if (!canCommit.value) return;
@@ -57,27 +69,35 @@ async function commit(): Promise<void> {
 
 <template>
   <div class="command-import" :aria-busy="parsing || committing">
-    <div class="import-intro">
+    <div v-if="showSource" class="import-intro">
       <h2>粘贴 NPS 启动命令</h2>
       <p>自动识别连接配置，核对无误后再保存。</p>
     </div>
     <button
-      v-if="!showSource"
-      class="btn btn-ghost btn-sm"
+      v-if="preview?.candidates.length"
+      ref="sourceToggle"
+      class="btn btn-secondary btn-sm source-toggle"
       type="button"
       :disabled="busy"
-      @click="showSource = true"
+      :aria-expanded="showSource"
+      @click="toggleSource"
     >
-      编辑原命令（含密钥）
+      {{ showSource ? "收起原命令" : "编辑原命令（含密钥）" }}
     </button>
-    <template v-else>
+    <p v-if="showSource && preview?.candidates.length" class="hint">
+      修改原命令文本会重新解析，覆盖下方核对区的编辑。
+    </p>
+    <template v-if="showSource">
       <label class="sr-only" for="command-import-input">NPS 启动命令</label>
       <textarea
         id="command-import-input"
+        ref="sourceInput"
         v-model="raw"
         class="textarea mono"
         rows="4"
         spellcheck="false"
+        autocomplete="off"
+        :aria-invalid="Boolean(preview?.errors.length)"
         :disabled="busy"
         placeholder='例如：./npc -launch="npc://vkey@nps.example.test:8024/ws?type=auto"'
         @keydown.ctrl.enter.prevent="parse"
@@ -98,10 +118,11 @@ async function commit(): Promise<void> {
             v-else
             :size="15"
           />{{ parsing ? "正在解析…" : "解析命令" }}
+          <kbd v-if="!parsing" class="kbd-tip">{{ modKey }}↵</kbd>
         </button>
       </div>
     </template>
-    <details class="supported-formats">
+    <details v-if="showSource" class="supported-formats">
       <summary>支持哪些命令？</summary>
       <p>
         支持 Windows / macOS / Linux 的 npc 启动命令、Docker 包装命令、旧版
@@ -136,7 +157,7 @@ async function commit(): Promise<void> {
           @click="commit"
         >
           <span v-if="committing" class="spinner" />{{
-            committing ? "正在保存…" : "保存 " + chosen.length + " 个连接"
+            committing ? "正在导入…" : "导入 " + chosen.length + " 个连接"
           }}<ArrowRight v-if="!committing" :size="15" />
         </button>
       </div>
@@ -155,6 +176,9 @@ async function commit(): Promise<void> {
   font-size: 18px;
   font-weight: 650;
   letter-spacing: -0.02em;
+}
+.command-import > .source-toggle {
+  align-self: flex-start;
 }
 .import-intro p {
   margin-top: 5px;
@@ -194,6 +218,7 @@ async function commit(): Promise<void> {
   line-height: 1.7;
 }
 .import-notice {
+  overflow-wrap: anywhere;
   display: flex;
   gap: 8px;
   align-items: flex-start;
@@ -220,6 +245,11 @@ async function commit(): Promise<void> {
 .commit-row > span {
   color: var(--text-3);
   font-size: 12px;
+}
+.kbd-tip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.78;
 }
 @media (max-width: 480px) {
   .parse-row,

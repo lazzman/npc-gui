@@ -4,13 +4,13 @@ import BrandMark from "./BrandMark.vue";
 
 <template>
   <div class="boot-screen">
+    <div class="boot-obi" aria-hidden="true" />
     <div class="boot-inner">
       <BrandMark :size="58" />
-      <h1>NPC 客户端</h1>
+      <h1>NPC GUI</h1>
       <p>正在载入本机连接状态</p>
       <div class="boot-track"><span /></div>
     </div>
-    <div class="boot-meta mono">正在载入本机状态</div>
   </div>
 </template>
 
@@ -21,14 +21,16 @@ import BrandMark from "./BrandMark.vue";
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: var(--rail);
+  background: var(--bg);
 }
 
-.boot-screen::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  display: none;
+.boot-obi {
+  position: fixed;
+  top: 0;
+  inset-inline: 0;
+  height: 8px;
+  background: var(--obi-bg);
+  border-bottom: 2px solid var(--obi-border);
 }
 
 .boot-inner {
@@ -37,13 +39,15 @@ import BrandMark from "./BrandMark.vue";
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  animation: fade-up 420ms var(--ease);
+  animation: fade-up 360ms var(--ease);
 }
 
 .boot-inner h1 {
   margin-top: 8px;
-  font-size: 24px;
-  letter-spacing: -0.03em;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
 }
 
 .boot-inner p {
@@ -52,11 +56,12 @@ import BrandMark from "./BrandMark.vue";
 }
 
 .boot-track {
-  width: 180px;
-  height: 2px;
-  margin-top: 17px;
+  width: 196px;
+  height: 4px;
+  margin-top: 14px;
+  border: 1px solid var(--border-strong);
   border-radius: 2px;
-  background: var(--surface-3);
+  background: var(--surface-2);
   overflow: hidden;
 }
 
@@ -64,17 +69,8 @@ import BrandMark from "./BrandMark.vue";
   display: block;
   width: 44%;
   height: 100%;
-  border-radius: 2px;
-  background: var(--accent);
+  background: var(--obi-bg);
   animation: boot-slide 1.2s var(--ease) infinite;
-}
-
-.boot-meta {
-  position: absolute;
-  bottom: 26px;
-  color: var(--text-4);
-  font-size: 12px;
-  letter-spacing: 0.08em;
 }
 
 @keyframes boot-slide {

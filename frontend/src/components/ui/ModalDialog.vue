@@ -56,7 +56,8 @@ watch(
       previousFocus = document.activeElement as HTMLElement | null;
       window.addEventListener("keydown", onKeydown);
       await nextTick();
-      focusables()[0]?.focus();
+      const initial = panel.value?.querySelector<HTMLElement>("[autofocus]");
+      (initial ?? focusables()[0])?.focus();
     } else {
       window.removeEventListener("keydown", onKeydown);
       previousFocus?.focus?.();
@@ -125,12 +126,12 @@ function backdrop(): void {
 }
 
 .modal-panel {
-  max-width: calc(100vw - 40px);
+  max-width: calc(100vw - 48px);
   max-height: calc(100vh - 48px);
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
@@ -142,7 +143,8 @@ function backdrop(): void {
   justify-content: space-between;
   gap: 18px;
   padding: 18px 20px 14px;
-  border-bottom: 1px solid var(--border-soft);
+  border-bottom: 1.5px solid var(--border);
+  background: var(--bg-soft);
 }
 
 .modal-head h2 {
@@ -152,20 +154,21 @@ function backdrop(): void {
 }
 
 .modal-head p {
+  overflow-wrap: anywhere;
   margin-top: 4px;
-  color: var(--text-3);
-  font-size: 12px;
+  color: var(--text-2);
+  font-size: 13px;
   line-height: 1.5;
 }
 
 .modal-close {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   flex: none;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-3);
 }
@@ -182,11 +185,29 @@ function backdrop(): void {
 
 .modal-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 9px;
   padding: 13px 20px 16px;
   border-top: 1px solid var(--border-soft);
   background: var(--surface-2);
+}
+
+@media (max-width: 480px) {
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal-panel {
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+  }
+
+  .modal-head,
+  .modal-body,
+  .modal-foot {
+    padding: 14px;
+  }
 }
 
 .modal-enter-active,

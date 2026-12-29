@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   Cable,
+  Download,
   FileJson,
   Plus,
   ScanLine,
   Search,
   ShieldAlert,
   Trash2,
+  X,
 } from "lucide-vue-next";
 import type { Profile, RuntimeInfo } from "@/lib/types";
 import { emptyProfile } from "@/lib/types";
@@ -22,6 +24,7 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
 import ModalDialog from "@/components/ui/ModalDialog.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import CommandImport from "@/components/profiles/CommandImport.vue";
+import ImportCommandDialog from "@/components/profiles/ImportCommandDialog.vue";
 
 const app = useAppStore();
 const profiles = useProfilesStore();
@@ -32,16 +35,21 @@ const router = useRouter();
 const creating = ref(false);
 const draft = ref<Profile>(emptyProfile());
 const saving = ref(false);
-const revision = ref(0);
 const fieldErrors = ref<Record<string, string>>({});
 const editorDirty = ref(false);
 const editor = ref<InstanceType<typeof ProfileEditor> | null>(null);
-const quickImport = ref(false);
+const backupMenu = ref<HTMLDetailsElement | null>(null);
+const importDialogOpen = ref(false);
+const exportOpen = ref(false);
+const exportIncludeSecrets = ref(false);
+const exporting = ref(false);
+const searchInput = ref<HTMLInputElement | null>(null);
 const firstProfile = computed(() => !profiles.items.length && !creating.value);
 const deleteTarget = ref<Profile | null>(null);
 const discardOpen = ref(false);
 const pendingSelectId = ref<string | null>(null);
 const pendingCreate = ref(false);
+let pendingRouteResolver: ((allow: boolean) => void) | null = null;
 
 const current = computed<Profile>(() => {
   if (creating.value) return draft.value;
@@ -80,7 +88,6 @@ function requestCreate(): void {
 }
 
 function startCreate(): void {
-  revision.value++;
   creating.value = true;
   draft.value = makeNewDraft();
   profiles.select("");
@@ -112,6 +119,12 @@ function selectNow(id: string): void {
 function confirmDiscard(): void {
   discardOpen.value = false;
   editorDirty.value = false;
+  if (pendingRouteResolver) {
+    const resolve = pendingRouteResolver;
+    pendingRouteResolver = null;
+    resolve(true);
+    return;
+  }
   if (pendingCreate.value) {
     pendingCreate.value = false;
     startCreate();
@@ -128,6 +141,105 @@ function cancelDiscard(): void {
   discardOpen.value = false;
   pendingSelectId.value = null;
   pendingCreate.value = false;
+  if (pendingRouteResolver) {
+    const resolve = pendingRouteResolver;
+    pendingRouteResolver = null;
+    resolve(false);
+  }
+}
+
+const removeRouteGuard = router.beforeEach((to, from) => {
+  if (from.name !== "profiles" || to.name === "profiles" || !editorDirty.value) {
+    return true;
+  }
+  discardOpen.value = true;
+  return new Promise<boolean>((resolve) => {
+    pendingRouteResolver = resolve;
+  });
+});
+
+function openLogs(): void {
+  if (!profiles.selected) return;
+  void router.push({ name: "logs", query: { profile: profiles.selected.id } });
+}
+
+function closeBackupMenu(): void {
+  if (backupMenu.value) backupMenu.value.open = false;
+}
+
+function openImportDialog(): void {
+  closeBackupMenu();
+  importDialogOpen.value = true;
+}
+
+function openExportDialog(): void {
+  closeBackupMenu();
+  exportIncludeSecrets.value = false;
+  exportOpen.value = true;
+}
+
+async function confirmExportProfiles(): Promise<void> {
+  if (exporting.value || !profiles.items.length) return;
+  exporting.value = true;
+  try {
+    const result = await backend.exportProfiles(
+      profiles.items.map((p) => p.id),
+      exportIncludeSecrets.value,
+    );
+    exportOpen.value = false;
+    if (result.result.ok) {
+      app.toast("success", "档案已导出", result.value);
+    } else {
+      app.toast("info", "导出", result.result.message);
+    }
+  } catch (err) {
+    app.toast("error", "导出失败", errorMessage(err));
+  } finally {
+    exporting.value = false;
+  }
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape" && backupMenu.value?.open) {
+    backupMenu.value.open = false;
+    return;
+  }
+  const target = event.target as HTMLElement | null;
+  if (
+    event.key === "Escape" &&
+    target === searchInput.value &&
+    profiles.search
+  ) {
+    profiles.search = "";
+    return;
+  }
+  const typing = Boolean(
+    target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable),
+  );
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
+    if (searchInput.value) {
+      event.preventDefault();
+      searchInput.value.focus();
+      searchInput.value.select();
+    }
+    return;
+  }
+  if (!typing && event.key === "/" && searchInput.value) {
+    event.preventDefault();
+    searchInput.value.focus();
+  }
+}
+
+function onPointerDown(event: PointerEvent): void {
+  if (!backupMenu.value?.open) return;
+  const target = event.target as Node | null;
+  if (target && !backupMenu.value.contains(target)) {
+    backupMenu.value.open = false;
+  }
 }
 
 function onDirty(value: boolean): void {
@@ -141,11 +253,14 @@ async function save(profile: Profile): Promise<void> {
   try {
     const result = await profiles.save(profile);
     if (result.result.ok) {
+      const wasCreating = creating.value;
       creating.value = false;
       draft.value = emptyProfile();
       app.toast("success", "已保存连接", result.profile.name);
-      revision.value++;
       editorDirty.value = false;
+      if (!wasCreating) {
+        editor.value?.markSaved(result.profile);
+      }
       await router.replace({
         name: "profiles",
         query: { id: result.profile.id },
@@ -208,6 +323,7 @@ async function confirmDelete(): Promise<void> {
 }
 
 async function importFromFile(): Promise<void> {
+  closeBackupMenu();
   try {
     const result = await profiles.importFromFile();
     if (result.result.ok) {
@@ -226,21 +342,45 @@ async function importFromFile(): Promise<void> {
 }
 
 async function start(): Promise<void> {
-  if (!profiles.selected) return;
-  const result = await backend.startProfile(profiles.selected.id);
-  if (!result.ok) app.toast("error", "启动失败", result.message);
+  const id = profiles.selected?.id;
+  if (!id || runtimes.isBusy(id)) return;
+  runtimes.setBusy(id, true);
+  try {
+    const result = await backend.startProfile(id);
+    if (!result.ok) app.toast("error", "启动失败", result.message);
+  } catch (err) {
+    app.toast("error", "启动失败", errorMessage(err));
+  } finally {
+    runtimes.setBusy(id, false);
+  }
 }
 
 async function stop(): Promise<void> {
-  if (!profiles.selected) return;
-  const result = await backend.stopProfile(profiles.selected.id);
-  if (!result.ok) app.toast("error", "停止失败", result.message);
+  const id = profiles.selected?.id;
+  if (!id || runtimes.isBusy(id)) return;
+  runtimes.setBusy(id, true);
+  try {
+    const result = await backend.stopProfile(id);
+    if (!result.ok) app.toast("error", "停止失败", result.message);
+  } catch (err) {
+    app.toast("error", "停止失败", errorMessage(err));
+  } finally {
+    runtimes.setBusy(id, false);
+  }
 }
 
 async function restart(): Promise<void> {
-  if (!profiles.selected) return;
-  const result = await backend.restartProfile(profiles.selected.id);
-  if (!result.ok) app.toast("error", "重启失败", result.message);
+  const id = profiles.selected?.id;
+  if (!id || runtimes.isBusy(id)) return;
+  runtimes.setBusy(id, true);
+  try {
+    const result = await backend.restartProfile(id);
+    if (!result.ok) app.toast("error", "重启失败", result.message);
+  } catch (err) {
+    app.toast("error", "重启失败", errorMessage(err));
+  } finally {
+    runtimes.setBusy(id, false);
+  }
 }
 
 async function exportConfig(): Promise<void> {
@@ -262,7 +402,7 @@ async function exportConfig(): Promise<void> {
 }
 
 function importDone(id: string): void {
-  quickImport.value = false;
+  importDialogOpen.value = false;
   if (!id) return;
   if (editorDirty.value) requestSelect(id);
   else selectNow(id);
@@ -277,6 +417,8 @@ function statusDot(id: string): string {
 }
 
 onMounted(() => {
+  window.addEventListener("keydown", onKeydown);
+  window.addEventListener("pointerdown", onPointerDown);
   const id = typeof route.query.id === "string" ? route.query.id : "";
   const isNew = route.query.new === "1";
   if (isNew) {
@@ -295,11 +437,28 @@ onMounted(() => {
   }
 });
 
+onUnmounted(() => {
+  removeRouteGuard();
+  window.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("pointerdown", onPointerDown);
+  if (pendingRouteResolver) {
+    pendingRouteResolver(false);
+    pendingRouteResolver = null;
+  }
+});
+
+watch(
+  () => profiles.importDialogSeq,
+  () => {
+    if (profiles.items.length) openImportDialog();
+  },
+);
+
 watch(
   () => profiles.items.length,
   (length) => {
     if (!length) {
-      quickImport.value = false;
+      importDialogOpen.value = false;
       creating.value = false;
       profiles.select("");
     }
@@ -317,24 +476,39 @@ watch(
         </p>
       </div>
       <div class="page-actions">
-        <button
-          class="btn btn-ghost"
-          type="button"
-          :disabled="profiles.importCommitInFlight"
-          @click="importFromFile"
-        >
-          <FileJson :size="14" /> 导入文件
-        </button>
-        <button
-          v-if="profiles.items.length"
-          class="btn btn-secondary"
-          type="button"
-          :disabled="profiles.importCommitInFlight"
-          :aria-expanded="quickImport"
-          @click="quickImport = !quickImport"
-        >
-          <ScanLine :size="14" /> 导入命令
-        </button>
+        <details ref="backupMenu" class="backup-menu">
+          <summary class="btn btn-ghost">
+            <FileJson :size="14" /> 备份
+          </summary>
+          <div class="backup-popover">
+            <button
+              v-if="profiles.items.length"
+              class="backup-item"
+              type="button"
+              :disabled="profiles.importCommitInFlight"
+              @click="openImportDialog"
+            >
+              <ScanLine :size="14" /> 从启动命令导入
+            </button>
+            <button
+              class="backup-item"
+              type="button"
+              :disabled="profiles.importCommitInFlight"
+              @click="importFromFile"
+            >
+              <FileJson :size="14" /> 从 JSON 导入文件
+            </button>
+            <button
+              v-if="profiles.items.length"
+              class="backup-item"
+              type="button"
+              :disabled="profiles.importCommitInFlight"
+              @click="openExportDialog"
+            >
+              <Download :size="14" /> 导出全部档案
+            </button>
+          </div>
+        </details>
         <button
           class="btn btn-primary"
           type="button"
@@ -353,12 +527,12 @@ watch(
     </div>
 
     <section
-      v-show="quickImport || firstProfile"
-      class="panel"
-      :class="firstProfile ? 'first-profile' : 'quick-import-panel'"
+      v-show="firstProfile"
+      id="command-import-panel"
+      class="panel first-profile"
       aria-label="命令导入"
     >
-      <aside v-if="firstProfile" class="first-profile-aside">
+      <aside class="first-profile-aside">
         <div class="first-profile-aside-head">
           <strong>全部连接</strong><span>0</span>
         </div>
@@ -373,8 +547,8 @@ watch(
           每条连接各自保存配置、运行状态和日志。
         </div>
       </aside>
-      <div :class="{ 'first-profile-editor': firstProfile }">
-        <div v-if="firstProfile" class="first-profile-heading">
+      <div class="first-profile-editor">
+        <div class="first-profile-heading">
           <div>
             <h2>添加第一个连接</h2>
             <p>从命令导入，或手动填写连接参数。</p>
@@ -398,37 +572,49 @@ watch(
           <div class="search-box">
             <Search :size="14" />
             <input
+              ref="searchInput"
               v-model="profiles.search"
+              type="search"
               class="search-input"
-              placeholder="搜索名称或地址"
+              placeholder="搜索名称或地址 ( / )"
               aria-label="搜索连接"
             />
+            <button
+              v-if="profiles.search"
+              class="clear-search"
+              type="button"
+              aria-label="清空搜索"
+              @click="profiles.search = ''"
+            >
+              <X :size="13" />
+            </button>
           </div>
           <span class="list-count mono">{{ profiles.filtered.length }}</span>
         </div>
 
         <div class="profile-list">
-          <button v-if="creating" class="list-item active" type="button">
+          <div v-if="creating" class="list-item active" aria-current="true">
             <span class="dot dot-warn" />
             <span class="list-copy">
               <span class="list-name">新建连接</span>
               <span class="list-server mono">草稿</span>
             </span>
             <span class="badge">未保存</span>
-          </button>
+          </div>
 
           <button
             v-for="profile in profiles.filtered"
             :key="profile.id"
             class="list-item"
             :class="{ active: !creating && profile.id === profiles.selectedId }"
+            :aria-current="!creating && profile.id === profiles.selectedId || undefined"
             type="button"
             @click="requestSelect(profile.id)"
           >
             <span class="dot" :class="statusDot(profile.id)" />
             <span class="list-copy">
-              <span class="list-name">{{ profile.name || "未命名连接" }}</span>
-              <span class="list-server mono">{{ profile.server }}</span>
+              <span class="list-name" :title="profile.name">{{ profile.name || "未命名连接" }}</span>
+              <span class="list-server mono" :title="profile.server">{{ profile.server }}</span>
             </span>
             <StatusBadge
               :state="runtimes.get(profile.id).state"
@@ -450,14 +636,6 @@ watch(
             >{{ runtimes.onlineCount }} 在线 /
             {{ profiles.items.length }} 档案</span
           >
-          <button
-            class="btn btn-ghost btn-sm btn-icon"
-            type="button"
-            aria-label="新建连接"
-            @click="requestCreate"
-          >
-            <Plus :size="14" />
-          </button>
         </div>
       </aside>
 
@@ -465,7 +643,7 @@ watch(
         <ProfileEditor
           v-if="hasEditor"
           ref="editor"
-          :key="(creating ? 'new' : profiles.selectedId) + ':' + revision"
+          :key="creating ? 'new' : profiles.selectedId"
           :profile="current"
           :runtime="currentRuntime"
           :field-errors="fieldErrors"
@@ -475,6 +653,7 @@ watch(
           @start="start"
           @stop="stop"
           @restart="restart"
+          @logs="openLogs"
           @duplicate="duplicate"
           @delete="askDelete"
           @export-config="exportConfig"
@@ -544,21 +723,102 @@ watch(
         </button>
       </template>
     </ModalDialog>
+    <ImportCommandDialog
+      :open="importDialogOpen"
+      @close="importDialogOpen = false"
+      @imported="importDone"
+    />
+
+    <ModalDialog
+      :open="exportOpen"
+      title="导出全部连接档案"
+      :subtitle="'将导出当前 ' + profiles.items.length + ' 个档案为 JSON 文件。'"
+      width="440px"
+      @close="exportOpen = false"
+    >
+      <label class="export-option">
+        <input v-model="exportIncludeSecrets" type="checkbox" />
+        <span>
+          <strong>包含密钥（vkey、准入密钥与密码）</strong>
+          <small>默认脱敏导出；仅在迁移到受信任本机环境时勾选。</small>
+        </span>
+      </label>
+      <template #footer>
+        <button class="btn btn-ghost" type="button" @click="exportOpen = false">
+          取消
+        </button>
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="exporting"
+          @click="confirmExportProfiles"
+        >
+          <span v-if="exporting" class="spinner" />
+          {{ exporting ? "正在导出…" : "导出 JSON" }}
+        </button>
+      </template>
+    </ModalDialog>
   </div>
 </template>
 
 <style scoped>
 .profiles-page {
-  max-width: 1520px;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 20px;
 }
 
-.quick-import-panel {
-  padding: 22px 24px;
-  margin-bottom: 16px;
+.backup-menu {
+  position: relative;
 }
+
+.backup-menu > summary {
+  list-style: none;
+}
+
+.backup-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.backup-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  min-width: 176px;
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.backup-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.backup-item:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
 .first-profile {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
@@ -569,29 +829,33 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 18px;
-  background: var(--bg-soft);
-  border-right: 1px solid var(--border);
+  padding: 22px 18px;
+  background: #171614;
+  color: #fdfaf4;
+  border-right: 2px solid var(--border-strong);
 }
 .first-profile-aside-head {
   display: flex;
   justify-content: space-between;
-  font-weight: 600;
+  font-weight: 800;
 }
 .first-profile-aside-head span {
-  color: var(--text-3);
-  font-weight: 400;
+  color: #e5a01a;
+  font-weight: 700;
 }
 .first-search {
-  opacity: 0.65;
+  opacity: 0.72;
+  background: rgb(253 250 244 / 10%);
+  border-color: rgb(253 250 244 / 24%);
+  color: #cfc8bc;
 }
 .first-profile-aside-note {
   margin-top: auto;
-  color: var(--text-2);
+  color: #cfc8bc;
   font-size: 12px;
   line-height: 1.7;
   padding-top: 16px;
-  border-top: 1px solid var(--border-soft);
+  border-top: 1px solid rgb(253 250 244 / 18%);
 }
 .first-profile-editor {
   display: flex;
@@ -654,7 +918,6 @@ watch(
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: calc(100vh - 190px);
   overflow: hidden;
 }
 
@@ -686,12 +949,34 @@ watch(
 
 .search-input {
   width: 100%;
+  min-width: 0;
   height: 32px;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--text);
   font-size: 12px;
+}
+
+.clear-search {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-3);
+}
+
+.clear-search:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
 }
 
 .list-count {
@@ -704,10 +989,10 @@ watch(
 .profile-list {
   flex: 1;
   overflow: auto;
-  padding: 6px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
 }
 
 .list-item {
@@ -715,15 +1000,21 @@ watch(
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 9px 9px;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  padding: 11px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: 0;
   background: transparent;
   color: var(--text);
   text-align: left;
   transition:
     background var(--speed) var(--ease),
-    border-color var(--speed) var(--ease);
+    border-color var(--speed) var(--ease),
+    color var(--speed) var(--ease);
+}
+
+.list-item:last-child {
+  border-bottom: 0;
 }
 
 .list-item:hover {
@@ -731,14 +1022,43 @@ watch(
 }
 
 .list-item.active {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+[data-theme="dark"] .list-item.active {
+  outline: 1.5px solid var(--selected-border);
+  outline-offset: -1.5px;
+}
+
+.list-item.active .list-server {
+  color: var(--selected-muted);
 }
 
 .list-item > .dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   flex: none;
+}
+
+[data-theme="light"] .list-item.active > .dot {
+  background: #c8c1b6;
+}
+
+[data-theme="light"] .list-item.active > .dot-online {
+  background: #4ef0aa;
+}
+
+[data-theme="light"] .list-item.active > .dot-warn {
+  background: #ffd15c;
+}
+
+[data-theme="light"] .list-item.active > .dot-error {
+  background: #ff9c87;
+}
+
+[data-theme="light"] .list-item.active > .dot-info {
+  background: #8ec5ff;
 }
 
 .list-copy {
@@ -768,10 +1088,64 @@ watch(
 .list-item :deep(.status) {
   font-size: 12px;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 7px;
   border: 0;
   background: transparent;
-  opacity: 0.85;
+}
+
+[data-theme="light"] .list-item.active :deep(.status-ok) {
+  color: #4ef0aa;
+  border: 1px solid #4ef0aa;
+}
+
+[data-theme="light"] .list-item.active :deep(.status-error) {
+  color: #ff9c87;
+  border: 1px solid #ff9c87;
+}
+
+[data-theme="light"] .list-item.active :deep(.status-warn) {
+  color: #ffd15c;
+  border: 1px solid #ffd15c;
+}
+
+[data-theme="light"] .list-item.active :deep(.status-info) {
+  color: #8ec5ff;
+  border: 1px solid #8ec5ff;
+}
+
+[data-theme="light"] .list-item.active :deep(.status-muted) {
+  color: #d6d0c4;
+  border: 1px solid rgb(255 255 255 / 34%);
+}
+
+.export-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.export-option input {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.export-option span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.export-option strong {
+  font-size: 13px;
+}
+
+.export-option small {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .list-empty {
@@ -793,7 +1167,6 @@ watch(
 .editor-panel {
   min-width: 0;
   min-height: 0;
-  max-height: calc(100vh - 190px);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -819,12 +1192,22 @@ watch(
 }
 
 @media (max-width: 860px) {
+  .profiles-page {
+    height: auto;
+    overflow: visible;
+  }
+
   .profiles-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
 
   .list-panel {
-    max-height: 280px;
+    max-height: 300px;
+  }
+
+  .profile-list {
+    flex: 0 1 auto;
   }
 
   .editor-panel {
@@ -832,7 +1215,7 @@ watch(
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 860px) {
   .first-profile {
     grid-template-columns: 1fr;
     min-height: auto;
@@ -841,9 +1224,6 @@ watch(
     display: none;
   }
   .first-profile-editor {
-    padding: 18px;
-  }
-  .quick-import-panel {
     padding: 18px;
   }
 }

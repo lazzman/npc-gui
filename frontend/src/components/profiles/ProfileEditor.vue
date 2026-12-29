@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   Copy,
   Download,
@@ -7,6 +7,7 @@ import {
   EyeOff,
   FileCode2,
   Play,
+  Plus,
   RotateCw,
   Save,
   Square,
@@ -17,18 +18,23 @@ import {
 } from "lucide-vue-next";
 import type { ConfigPreview, Profile, RuntimeInfo } from "@/lib/types";
 import { emptyProfile } from "@/lib/types";
-import { activeState, stateLabel } from "@/lib/format";
+import { activeState } from "@/lib/format";
 import { backend, errorMessage } from "@/lib/backend";
 import {
   applyCommandProfile as fillProfileFromCommand,
   showAdmitKey,
   showSubprotocol,
 } from "@/lib/command-import";
+import { useAppStore } from "@/stores/app";
+import { useRuntimesStore } from "@/stores/runtimes";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import FormField from "@/components/ui/FormField.vue";
 import ToggleSwitch from "@/components/ui/ToggleSwitch.vue";
 import CodeBlock from "@/components/ui/CodeBlock.vue";
 import CommandFill from "@/components/profiles/CommandFill.vue";
+
+const app = useAppStore();
+const runtimes = useRuntimesStore();
 
 const props = defineProps<{
   profile: Profile;
@@ -43,6 +49,7 @@ const emit = defineEmits<{
   start: [];
   stop: [];
   restart: [];
+  logs: [];
   duplicate: [];
   delete: [];
   exportConfig: [];
@@ -52,8 +59,20 @@ const emit = defineEmits<{
 
 type Tab = "basic" | "network" | "advanced" | "extensions" | "preview";
 const tab = ref<Tab>("basic");
+const editorBody = ref<HTMLElement | null>(null);
+const attempted = ref(false);
+const touched = ref<Record<string, boolean>>({});
+const selectedSnippet = ref("tcp");
 const revealKey = ref(false);
 const revealAdmitKey = ref(false);
+const revealWebPass = ref(false);
+const revealBasicPass = ref(false);
+const modKey = computed(() =>
+  app.appInfo?.os === "darwin" ||
+  (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform))
+    ? "⌘"
+    : "Ctrl+",
+);
 const draft = ref<Profile>(emptyProfile());
 const snapshot = ref("");
 const preview = ref<ConfigPreview | null>(null);
@@ -64,14 +83,20 @@ const previewRevision = ref(0);
 
 const isNew = computed(() => !props.profile.id);
 const active = computed(() => activeState(props.runtime.state));
+const actionBusy = computed(() => runtimes.isBusy(props.profile.id));
 const dirty = computed(() => JSON.stringify(draft.value) !== snapshot.value);
 const statusError = computed(() => props.runtime.lastError || "");
+const pendingPreviewRefresh = ref(false);
 
 function reset(profile: Profile): void {
+  attempted.value = false;
+  touched.value = {};
   draft.value = JSON.parse(JSON.stringify(profile)) as Profile;
   snapshot.value = JSON.stringify(draft.value);
   revealKey.value = false;
   revealAdmitKey.value = false;
+  revealWebPass.value = false;
+  revealBasicPass.value = false;
   revealPreview.value = false;
   preview.value = null;
   previewError.value = "";
@@ -106,7 +131,48 @@ const localErrors = computed<Record<string, string>>(() => {
   return errors;
 });
 
-const errors = computed(() => ({ ...localErrors.value, ...props.fieldErrors }));
+function touch(field: string): void {
+  touched.value = { ...touched.value, [field]: true };
+}
+
+const errors = computed<Record<string, string>>(() => {
+  const visibleLocal: Record<string, string> = {};
+  for (const [key, message] of Object.entries(localErrors.value)) {
+    if (attempted.value || touched.value[key]) visibleLocal[key] = message;
+  }
+  return {
+    ...props.fieldErrors,
+    ...visibleLocal,
+  };
+});
+
+const errorSections: Partial<Record<Tab, string[]>> = {
+  basic: ["name", "connType", "subprotocol", "admitKey", "server", "vkey", "logLevel"],
+  network: ["proxyUrl", "localIp", "ntpInterval", "disconnectTimeout"],
+  advanced: ["__limits", "protoVersion"],
+  extensions: ["extraCommon", "extraSections"],
+};
+
+function tabHasError(id: Tab): boolean {
+  return Boolean(errorSections[id]?.some((field) => errors.value[field]));
+}
+
+async function focusInvalid(fields: Record<string, string>): Promise<void> {
+  const section = sections.find(({ id }) =>
+    errorSections[id]?.some((field) => fields[field]),
+  );
+  if (!section) return;
+  tab.value = section.id;
+  await nextTick();
+  editorBody.value
+    ?.querySelector<HTMLElement>(".has-error :is(input, select, textarea), [aria-invalid=true]")
+    ?.focus();
+}
+
+watch(() => props.fieldErrors, focusInvalid);
+watch(tab, () => {
+  if (editorBody.value) editorBody.value.scrollTop = 0;
+});
 
 const protoAuto = computed({
   get: () =>
@@ -186,7 +252,27 @@ function appendSnippet(key: string): void {
   const snippet = snippets[key];
   if (!snippet) return;
   const current = draft.value.extraSections?.trimEnd() || "";
-  draft.value.extraSections = (current ? current + "\n\n" : "") + snippet.text;
+  const existing = new Set(
+    Array.from(current.matchAll(/^\[([^\]]+)\]/gm), (m) => m[1].trim()),
+  );
+  const text = snippet.text.replace(/^\[([^\]]+)\]/, (_, base: string) => {
+    const clean = base.trim();
+    if (!existing.has(clean)) return `[${clean}]`;
+    let n = 2;
+    while (existing.has(`${clean}_${n}`)) n++;
+    return `[${clean}_${n}]`;
+  });
+  draft.value.extraSections = (current ? current + "\n\n" : "") + text;
+}
+
+function revertDraft(): void {
+  reset(props.profile);
+  emit("clearErrors");
+}
+
+function saveAndRefreshPreview(): void {
+  pendingPreviewRefresh.value = true;
+  save();
 }
 
 function applyCommandProfile(p: Profile): void {
@@ -197,13 +283,45 @@ function applyCommandProfile(p: Profile): void {
 }
 
 function save(): void {
-  if (Object.keys(localErrors.value).length) return;
+  attempted.value = true;
+  if (Object.keys(localErrors.value).length) {
+    pendingPreviewRefresh.value = false;
+    const firstMsg = Object.values(localErrors.value)[0];
+    app.toast("warn", "请先完善必填项", firstMsg);
+    void focusInvalid(localErrors.value);
+    return;
+  }
   emit("save", JSON.parse(JSON.stringify(draft.value)) as Profile);
 }
 
-function markSaved(): void {
+function onKeydown(event: KeyboardEvent): void {
+  if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    save();
+  }
+}
+
+onMounted(() => {
+  window.addEventListener("keydown", onKeydown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("keydown", onKeydown);
+});
+
+function markSaved(saved?: Profile): void {
+  if (saved) {
+    draft.value = JSON.parse(JSON.stringify(saved)) as Profile;
+  }
+  attempted.value = false;
+  touched.value = {};
   snapshot.value = JSON.stringify(draft.value);
   emit("dirty", false);
+  if (pendingPreviewRefresh.value || tab.value === "preview") {
+    pendingPreviewRefresh.value = false;
+    previewRevision.value++;
+  }
 }
 
 defineExpose({ markSaved });
@@ -268,72 +386,71 @@ function navigateTabs(event: KeyboardEvent): void {
     <header class="editor-head">
       <div class="editor-title">
         <div class="row">
-          <h2>{{ draft.name || (isNew ? "新建连接" : "未命名连接") }}</h2>
+          <h2 class="ellipsis" :title="draft.name">{{ draft.name || (isNew ? "新建连接" : "未命名连接") }}</h2>
           <StatusBadge :state="runtime.state" compact />
-          <span v-if="pendingRestart" class="badge badge-warn">
+          <span v-if="active && pendingRestart" class="badge badge-warn">
             <TriangleAlert :size="11" /> 配置待重启生效
           </span>
           <span v-if="dirty" class="dirty-mark">未保存</span>
         </div>
-        <p class="mono small">{{ draft.server || "等待填写服务端地址" }}</p>
+        <p class="mono small" :title="draft.server">{{ draft.server || "等待填写服务端地址" }}</p>
       </div>
       <div class="editor-actions">
         <button
           v-if="!active"
           class="btn btn-secondary btn-sm"
           type="button"
-          :disabled="isNew || saving"
+          :disabled="isNew || saving || actionBusy"
           @click="emit('start')"
         >
-          <Play :size="13" fill="currentColor" /> 启动
+          <span v-if="actionBusy" class="spinner" />
+          <Play v-else :size="13" fill="currentColor" />
+          {{ actionBusy ? "启动中" : "启动" }}
         </button>
         <template v-else>
           <button
             class="btn btn-secondary btn-sm"
             type="button"
+            :disabled="actionBusy"
             @click="emit('stop')"
           >
-            <Square :size="12" fill="currentColor" /> 停止
+            <span v-if="actionBusy" class="spinner" />
+            <Square v-else :size="12" fill="currentColor" />
+            {{ actionBusy ? "处理中" : "停止" }}
           </button>
           <button
-            class="btn btn-ghost btn-sm btn-icon"
+            class="btn btn-ghost btn-sm"
             type="button"
-            aria-label="重启"
-            title="重启"
+            :disabled="actionBusy"
             @click="emit('restart')"
           >
-            <RotateCw :size="14" />
+            <RotateCw :size="13" /> 重启
           </button>
         </template>
         <button
-          class="btn btn-ghost btn-sm btn-icon"
+          class="btn btn-ghost btn-sm"
           type="button"
-          aria-label="复制档案"
-          title="复制档案"
+          :disabled="isNew || saving"
+          @click="emit('logs')"
+        >
+          <TerminalSquare :size="13" /> 日志
+        </button>
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
           :disabled="isNew || saving"
           @click="emit('duplicate')"
         >
-          <Copy :size="14" />
+          <Copy :size="13" /> 复制
         </button>
+        <span class="action-sep" aria-hidden="true" />
         <button
-          class="btn btn-ghost btn-sm btn-icon danger-icon"
+          class="btn btn-ghost btn-sm danger-icon"
           type="button"
-          aria-label="删除档案"
-          title="删除档案"
           :disabled="isNew || saving"
           @click="emit('delete')"
         >
-          <Trash2 :size="14" />
-        </button>
-        <button
-          class="btn btn-primary btn-sm"
-          type="button"
-          :disabled="saving"
-          @click="save"
-        >
-          <span v-if="saving" class="spinner" />
-          <Save v-else :size="14" />
-          {{ saving ? "正在保存…" : "保存" }}
+          <Trash2 :size="13" /> 删除
         </button>
       </div>
     </header>
@@ -361,6 +478,7 @@ function navigateTabs(event: KeyboardEvent): void {
         :key="section.id"
         :id="'profile-tab-' + section.id"
         :aria-selected="tab === section.id"
+        :aria-controls="tab === section.id ? 'profile-panel-' + section.id : undefined"
         :tabindex="tab === section.id ? 0 : -1"
         role="tab"
         type="button"
@@ -369,10 +487,11 @@ function navigateTabs(event: KeyboardEvent): void {
         @click="tab = section.id"
       >
         {{ section.label }}
+        <span v-if="tabHasError(section.id)" class="tab-error-dot" aria-label="包含未完善项" />
       </button>
     </nav>
 
-    <div class="editor-body">
+    <div ref="editorBody" class="editor-body">
       <section
         v-if="tab === 'basic'"
         id="profile-panel-basic"
@@ -397,9 +516,12 @@ function navigateTabs(event: KeyboardEvent): void {
               id="pf-name"
               v-model="draft.name"
               class="input"
-              :class="{ 'has-error': errors.name }"
+              required
+              :aria-invalid="errors.name ? 'true' : 'false'"
+              :aria-describedby="errors.name ? 'pf-name-error' : undefined"
               placeholder="例如：公司跳板"
               maxlength="64"
+              @blur="touch('name')"
             />
           </FormField>
           <FormField
@@ -407,8 +529,17 @@ function navigateTabs(event: KeyboardEvent): void {
             required
             :error="errors.connType"
             html-for="pf-type"
+            hint="默认选 auto 自动协商；若服务端固定协议，请按管理台提示选择。"
           >
-            <select id="pf-type" v-model="draft.connType" class="select">
+              <select
+                id="pf-type"
+                v-model="draft.connType"
+                class="select"
+                required
+                :aria-invalid="errors.connType ? 'true' : 'false'"
+                :aria-describedby="errors.connType ? 'pf-type-error' : 'pf-type-hint'"
+                @blur="touch('connType')"
+              >
               <option value="auto">自动协商（auto）</option>
               <option value="tcp">TCP</option>
               <option value="tls">TLS</option>
@@ -431,11 +562,15 @@ function navigateTabs(event: KeyboardEvent): void {
               label="WebSocket 子协议"
               optional
               html-for="pf-subprotocol"
+              :error="errors.subprotocol"
+              hint="WebSocket 握手子协议，按服务端配置填写（常见为 binary）。"
             >
               <input
                 id="pf-subprotocol"
                 v-model="draft.subprotocol"
                 class="input mono"
+                :aria-invalid="errors.subprotocol ? 'true' : 'false'"
+                :aria-describedby="errors.subprotocol ? 'pf-subprotocol-error' : 'pf-subprotocol-hint'"
                 placeholder="binary"
                 spellcheck="false"
               />
@@ -445,13 +580,16 @@ function navigateTabs(event: KeyboardEvent): void {
               label="准入密钥"
               optional
               html-for="pf-admitkey"
-              hint="保存在本机配置中，预览默认隐藏。"
+              :error="errors.admitKey"
+              hint="服务端开启准入校验时分配的附加密钥，保存在本机配置中且预览默认隐藏。"
             >
               <div class="input-affix">
                 <input
                   id="pf-admitkey"
                   v-model="draft.admitKey"
                   class="input mono"
+                  :aria-invalid="errors.admitKey ? 'true' : 'false'"
+                  :aria-describedby="errors.admitKey ? 'pf-admitkey-error' : 'pf-admitkey-hint'"
                   :type="revealAdmitKey ? 'text' : 'password'"
                   autocomplete="new-password"
                   spellcheck="false"
@@ -476,15 +614,18 @@ function navigateTabs(event: KeyboardEvent): void {
             required
             :error="errors.server"
             html-for="pf-server"
-            hint="host:port，可带 @SNI 或 /ws_path；一个档案只填一个服务端。"
+            hint="填写单个服务端 host:port（TLS 域名可附加 @SNI，WebSocket 可附加 /ws_path）。"
           >
             <input
               id="pf-server"
               v-model="draft.server"
               class="input mono"
-              :class="{ 'has-error': errors.server }"
+              required
+              :aria-invalid="errors.server ? 'true' : 'false'"
+              :aria-describedby="errors.server ? 'pf-server-error' : 'pf-server-hint'"
               placeholder="nps.example.com:8024"
               spellcheck="false"
+              @blur="touch('server')"
             />
           </FormField>
           <FormField
@@ -493,18 +634,21 @@ function navigateTabs(event: KeyboardEvent): void {
             required
             :error="errors.vkey"
             html-for="pf-vkey"
-            hint="保存在本地配置中，不会出现在启动参数里。"
+            hint="NPS 客户端唯一认证密钥，保存在本地配置中，不会出现在启动参数里。"
           >
             <div class="input-affix">
               <input
                 id="pf-vkey"
                 v-model="draft.vkey"
                 class="input mono"
-                :class="{ 'has-error': errors.vkey }"
+                required
+                :aria-invalid="errors.vkey ? 'true' : 'false'"
+                :aria-describedby="errors.vkey ? 'pf-vkey-error' : 'pf-vkey-hint'"
                 :type="revealKey ? 'text' : 'password'"
                 placeholder="从 NPS 客户端页面复制"
                 spellcheck="false"
                 autocomplete="off"
+                @blur="touch('vkey')"
               />
               <button
                 class="affix btn btn-ghost btn-sm btn-icon"
@@ -526,7 +670,7 @@ function navigateTabs(event: KeyboardEvent): void {
               maxlength="120"
             />
           </FormField>
-          <FormField label="日志等级" html-for="pf-log">
+          <FormField label="日志等级" html-for="pf-log" :error="errors.logLevel">
             <select id="pf-log" v-model="draft.logLevel" class="select">
               <option value="debug">debug — 调试细节</option>
               <option value="info">info — 推荐</option>
@@ -537,19 +681,35 @@ function navigateTabs(event: KeyboardEvent): void {
         </div>
 
         <div class="switch-grid">
-          <div class="switch-row">
+          <div
+            class="switch-row"
+            @click="draft.autoReconnection = !draft.autoReconnection"
+          >
             <span>
               <strong>自动重连</strong>
-              <small>断线后由 npc 自动恢复连接</small>
+              <small id="desc-pf-reconnect">断线后由 npc 自动恢复连接</small>
             </span>
-            <ToggleSwitch v-model="draft.autoReconnection" label="自动重连" />
+            <ToggleSwitch
+              v-model="draft.autoReconnection"
+              label="自动重连"
+              described-by="desc-pf-reconnect"
+              @click.stop
+            />
           </div>
-          <div class="switch-row">
+          <div
+            class="switch-row"
+            @click="autoStartModel = !autoStartModel"
+          >
             <span>
               <strong>随应用启动</strong>
-              <small>打开 NPC 客户端时自动启动此档案</small>
+              <small id="desc-pf-autostart">打开 NPC GUI 时自动启动此档案</small>
             </span>
-            <ToggleSwitch v-model="autoStartModel" label="随应用启动" />
+            <ToggleSwitch
+              v-model="autoStartModel"
+              label="随应用启动"
+              described-by="desc-pf-autostart"
+              @click.stop
+            />
           </div>
         </div>
       </section>
@@ -579,7 +739,8 @@ function navigateTabs(event: KeyboardEvent): void {
               id="pf-proxy"
               v-model="draft.proxyUrl"
               class="input mono"
-              :class="{ 'has-error': errors.proxyUrl }"
+              :aria-invalid="Boolean(errors.proxyUrl)"
+              :aria-describedby="errors.proxyUrl ? 'pf-proxy-error' : undefined"
               placeholder="socks5://user:pass@127.0.0.1:1080"
               spellcheck="false"
             />
@@ -595,6 +756,8 @@ function navigateTabs(event: KeyboardEvent): void {
               id="pf-localip"
               v-model="draft.localIp"
               class="input mono"
+              :aria-invalid="errors.localIp ? 'true' : 'false'"
+              :aria-describedby="errors.localIp ? 'pf-localip-error' : 'pf-localip-hint'"
               placeholder="192.168.1.20"
               spellcheck="false"
             />
@@ -621,6 +784,7 @@ function navigateTabs(event: KeyboardEvent): void {
             label="NTP 间隔"
             optional
             html-for="pf-ntp-int"
+            :error="errors.ntpInterval"
             hint="分钟，0 表示使用默认。"
           >
             <input
@@ -630,12 +794,15 @@ function navigateTabs(event: KeyboardEvent): void {
               type="number"
               min="0"
               max="1440"
+              :aria-invalid="errors.ntpInterval ? 'true' : 'false'"
+              :aria-describedby="errors.ntpInterval ? 'pf-ntp-int-error' : 'pf-ntp-int-hint'"
             />
           </FormField>
           <FormField
             label="断线超时"
             optional
             html-for="pf-timeout"
+            :error="errors.disconnectTimeout"
             hint="秒，0 使用 npc 默认值。"
           >
             <input
@@ -645,6 +812,8 @@ function navigateTabs(event: KeyboardEvent): void {
               type="number"
               min="0"
               max="86400"
+              :aria-invalid="errors.disconnectTimeout ? 'true' : 'false'"
+              :aria-describedby="errors.disconnectTimeout ? 'pf-timeout-error' : 'pf-timeout-hint'"
             />
           </FormField>
         </div>
@@ -662,160 +831,235 @@ function navigateTabs(event: KeyboardEvent): void {
           <h3>传输与认证</h3>
           <p>除非服务端明确要求，否则保持默认即可。</p>
         </div>
-        <div class="switch-grid">
-          <div class="switch-row">
-            <span
-              ><strong>加密传输</strong
-              ><small>crypt=true，写入 npc.conf</small></span
-            >
-            <ToggleSwitch v-model="cryptModel" label="加密传输" />
+
+        <div class="sub-group">
+          <h4 class="sub-group-title">传输选项</h4>
+          <div class="switch-grid">
+            <div class="switch-row" @click="cryptModel = !cryptModel">
+              <span
+                ><strong>加密传输</strong
+                ><small id="desc-pf-crypt">开启传输加密，推荐公网环境使用</small></span
+              >
+              <ToggleSwitch
+                v-model="cryptModel"
+                label="加密传输"
+                described-by="desc-pf-crypt"
+                @click.stop
+              />
+            </div>
+            <div class="switch-row" @click="compressModel = !compressModel">
+              <span
+                ><strong>压缩传输</strong
+                ><small id="desc-pf-compress">开启传输压缩以节省带宽，略增 CPU 占用</small></span
+              >
+              <ToggleSwitch
+                v-model="compressModel"
+                label="压缩传输"
+                described-by="desc-pf-compress"
+                @click.stop
+              />
+            </div>
+            <div class="switch-row" @click="skipVerifyModel = !skipVerifyModel">
+              <span
+                ><strong>跳过 TLS 校验</strong
+                ><small id="desc-pf-skipverify">仅用于自签服务端，存在中间人风险</small></span
+              >
+              <ToggleSwitch
+                v-model="skipVerifyModel"
+                label="跳过 TLS 校验"
+                described-by="desc-pf-skipverify"
+                @click.stop
+              />
+            </div>
+            <div class="switch-row" @click="disableP2pModel = !disableP2pModel">
+              <span
+                ><strong>禁用 P2P</strong
+                ><small id="desc-pf-nop2p">强制所有流量走服务端中转</small></span
+              >
+              <ToggleSwitch
+                v-model="disableP2pModel"
+                label="禁用 P2P"
+                described-by="desc-pf-nop2p"
+                @click.stop
+              />
+            </div>
           </div>
-          <div class="switch-row">
-            <span
-              ><strong>压缩传输</strong
-              ><small>compress=true，写入 npc.conf</small></span
+
+          <div class="protocol-row">
+            <div
+              class="switch-row compact-row"
+              @click="protoAuto = !protoAuto"
             >
-            <ToggleSwitch v-model="compressModel" label="压缩传输" />
+              <span
+                ><strong>跟随 npc 默认协议</strong
+                ><small id="desc-pf-proto">一般不需要修改，仅旧版服务端握手不兼容时指定（0–32）</small></span
+              >
+              <ToggleSwitch
+                v-model="protoAuto"
+                label="跟随默认协议"
+                described-by="desc-pf-proto"
+                @click.stop
+              />
+            </div>
+            <input
+              v-if="!protoAuto"
+              v-model.number="draft.protoVersion"
+              class="input mono proto-input"
+              type="number"
+              min="0"
+              max="32"
+              aria-label="协议版本"
+              :aria-invalid="errors.protoVersion ? 'true' : 'false'"
+              :aria-describedby="errors.protoVersion ? 'pf-protocol-error' : undefined"
+            />
           </div>
-          <div class="switch-row">
-            <span
-              ><strong>跳过 TLS 校验</strong
-              ><small>仅用于自签服务端，存在中间人风险</small></span
+          <p v-if="errors.protoVersion && !protoAuto" id="pf-protocol-error" class="error-text" role="alert">{{ errors.protoVersion }}</p>
+        </div>
+
+        <div class="sub-group">
+          <h4 class="sub-group-title">限流与保活</h4>
+          <div class="field-grid">
+            <FormField
+              label="最大连接数"
+              optional
+              html-for="pf-maxconn"
+              :error="(draft.maxConn ?? 0) < 0 ? errors.__limits : ''"
+              hint="0 表示不限制。"
             >
-            <ToggleSwitch v-model="skipVerifyModel" label="跳过 TLS 校验" />
-          </div>
-          <div class="switch-row">
-            <span
-              ><strong>禁用 P2P</strong
-              ><small>强制所有流量走服务端中转</small></span
+              <input
+                id="pf-maxconn"
+                v-model.number="draft.maxConn"
+                class="input mono"
+                type="number"
+                min="0"
+              />
+            </FormField>
+            <FormField
+              label="速率限制"
+              optional
+              html-for="pf-rate"
+              :error="(draft.rateLimit ?? 0) < 0 ? errors.__limits : ''"
+              hint="单位以服务端配置为准（通常为 KB/s），0 表示不限制。"
             >
-            <ToggleSwitch v-model="disableP2pModel" label="禁用 P2P" />
+              <input
+                id="pf-rate"
+                v-model.number="draft.rateLimit"
+                class="input mono"
+                type="number"
+                min="0"
+              />
+            </FormField>
+            <FormField
+              label="流量限制"
+              optional
+              html-for="pf-flow"
+              :error="(draft.flowLimit ?? 0) < 0 ? errors.__limits : ''"
+              hint="0 表示不限制。"
+            >
+              <input
+                id="pf-flow"
+                v-model.number="draft.flowLimit"
+                class="input mono"
+                type="number"
+                min="0"
+              />
+            </FormField>
+            <FormField
+              label="保活周期"
+              optional
+              html-for="pf-keepalive"
+              :error="(draft.keepalive ?? 0) < 0 ? errors.__limits : ''"
+              hint="秒，0 使用 npc 默认值。"
+            >
+              <input
+                id="pf-keepalive"
+                v-model.number="draft.keepalive"
+                class="input mono"
+                type="number"
+                min="0"
+              />
+            </FormField>
           </div>
         </div>
 
-        <div class="field-grid">
-          <FormField
-            label="最大连接数"
-            optional
-            html-for="pf-maxconn"
-            hint="0 表示不限制。"
-          >
-            <input
-              id="pf-maxconn"
-              v-model.number="draft.maxConn"
-              class="input mono"
-              type="number"
-              min="0"
-            />
-          </FormField>
-          <FormField
-            label="速率限制"
-            optional
-            html-for="pf-rate"
-            hint="单位由 nps 解释，0 表示不限制。"
-          >
-            <input
-              id="pf-rate"
-              v-model.number="draft.rateLimit"
-              class="input mono"
-              type="number"
-              min="0"
-            />
-          </FormField>
-          <FormField
-            label="流量限制"
-            optional
-            html-for="pf-flow"
-            hint="0 表示不限制。"
-          >
-            <input
-              id="pf-flow"
-              v-model.number="draft.flowLimit"
-              class="input mono"
-              type="number"
-              min="0"
-            />
-          </FormField>
-          <FormField
-            label="保活周期"
-            optional
-            html-for="pf-keepalive"
-            hint="秒，0 使用 npc 默认值。"
-          >
-            <input
-              id="pf-keepalive"
-              v-model.number="draft.keepalive"
-              class="input mono"
-              type="number"
-              min="0"
-            />
-          </FormField>
-          <FormField label="pprof 地址" optional html-for="pf-pprof">
-            <input
-              id="pf-pprof"
-              v-model="draft.pprofAddr"
-              class="input mono"
-              placeholder="127.0.0.1:6060"
-              spellcheck="false"
-            />
-          </FormField>
-          <FormField label="socks / web 用户名" optional html-for="pf-webuser">
-            <input
-              id="pf-webuser"
-              v-model="draft.webUsername"
-              class="input"
-              placeholder="可选"
-              autocomplete="off"
-            />
-          </FormField>
-          <FormField label="socks / web 密码" optional html-for="pf-webpass">
-            <input
-              id="pf-webpass"
-              v-model="draft.webPassword"
-              class="input"
-              type="password"
-              placeholder="可选"
-              autocomplete="new-password"
-            />
-          </FormField>
-          <FormField label="Basic 认证用户名" optional html-for="pf-basicuser">
-            <input
-              id="pf-basicuser"
-              v-model="draft.basicUsername"
-              class="input"
-              placeholder="可选"
-              autocomplete="off"
-            />
-          </FormField>
-          <FormField label="Basic 认证密码" optional html-for="pf-basicpass">
-            <input
-              id="pf-basicpass"
-              v-model="draft.basicPassword"
-              class="input"
-              type="password"
-              placeholder="可选"
-              autocomplete="new-password"
-            />
-          </FormField>
-        </div>
-
-        <div class="protocol-row">
-          <div class="switch-row compact-row">
-            <span
-              ><strong>跟随 npc 默认协议</strong
-              ><small>一般不需要修改，旧服务端可能需要指定</small></span
+        <div class="sub-group">
+          <h4 class="sub-group-title">代理认证与调试</h4>
+          <div class="field-grid">
+            <FormField label="socks / web 用户名" optional html-for="pf-webuser">
+              <input
+                id="pf-webuser"
+                v-model="draft.webUsername"
+                class="input"
+                placeholder="可选"
+                autocomplete="off"
+              />
+            </FormField>
+            <FormField label="socks / web 密码" optional html-for="pf-webpass">
+              <div class="input-affix">
+                <input
+                  id="pf-webpass"
+                  v-model="draft.webPassword"
+                  class="input"
+                  :type="revealWebPass ? 'text' : 'password'"
+                  placeholder="可选"
+                  autocomplete="new-password"
+                />
+                <button
+                  class="affix btn btn-ghost btn-sm btn-icon"
+                  type="button"
+                  :aria-label="revealWebPass ? '隐藏密码' : '显示密码'"
+                  @click="revealWebPass = !revealWebPass"
+                >
+                  <EyeOff v-if="revealWebPass" :size="14" />
+                  <Eye v-else :size="14" />
+                </button>
+              </div>
+            </FormField>
+            <FormField label="Basic 认证用户名" optional html-for="pf-basicuser">
+              <input
+                id="pf-basicuser"
+                v-model="draft.basicUsername"
+                class="input"
+                placeholder="可选"
+                autocomplete="off"
+              />
+            </FormField>
+            <FormField label="Basic 认证密码" optional html-for="pf-basicpass">
+              <div class="input-affix">
+                <input
+                  id="pf-basicpass"
+                  v-model="draft.basicPassword"
+                  class="input"
+                  :type="revealBasicPass ? 'text' : 'password'"
+                  placeholder="可选"
+                  autocomplete="new-password"
+                />
+                <button
+                  class="affix btn btn-ghost btn-sm btn-icon"
+                  type="button"
+                  :aria-label="revealBasicPass ? '隐藏密码' : '显示密码'"
+                  @click="revealBasicPass = !revealBasicPass"
+                >
+                  <EyeOff v-if="revealBasicPass" :size="14" />
+                  <Eye v-else :size="14" />
+                </button>
+              </div>
+            </FormField>
+            <FormField
+              label="pprof 调试地址"
+              optional
+              html-for="pf-pprof"
+              hint="Go 性能分析监听地址，仅本地调试时填写。"
             >
-            <ToggleSwitch v-model="protoAuto" label="跟随默认协议" />
+              <input
+                id="pf-pprof"
+                v-model="draft.pprofAddr"
+                class="input mono"
+                placeholder="127.0.0.1:6060"
+                spellcheck="false"
+              />
+            </FormField>
           </div>
-          <input
-            v-if="!protoAuto"
-            v-model.number="draft.protoVersion"
-            class="input mono proto-input"
-            type="number"
-            min="0"
-            max="32"
-            aria-label="协议版本"
-          />
         </div>
       </section>
 
@@ -853,17 +1097,38 @@ function navigateTabs(event: KeyboardEvent): void {
         </FormField>
 
         <div class="snippet-row">
-          <span class="hint">快速插入段落：</span>
-          <button
-            v-for="(snippet, key) in snippets"
-            :key="key"
-            class="btn btn-ghost btn-sm"
-            type="button"
-            @click="appendSnippet(key)"
+          <label class="hint" for="pf-snippet-select">插入模板段落：</label>
+          <select
+            id="pf-snippet-select"
+            v-model="selectedSnippet"
+            class="select snippet-select"
           >
-            + {{ snippet.label }}
+            <option
+              v-for="(snippet, key) in snippets"
+              :key="key"
+              :value="key"
+            >
+              {{ snippet.label }}
+            </option>
+          </select>
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            @click="appendSnippet(selectedSnippet)"
+          >
+            <Plus :size="13" /> 插入模板
           </button>
         </div>
+
+        <details class="ini-help">
+          <summary>INI 段落语法参考</summary>
+          <p>
+            每个段落以 <code>[隧道名]</code> 开头，后跟 <code>key=value</code>。禁止定义
+            <code>[common]</code> 或重复段落名；常见模式包括
+            <code>mode=tcp</code>、<code>mode=udp</code>、<code>mode=socks5</code>、<code>mode=p2p</code>
+            和 <code>mode=file</code>。
+          </p>
+        </details>
 
         <FormField
           label="额外 INI 段落"
@@ -901,6 +1166,18 @@ function navigateTabs(event: KeyboardEvent): void {
         <div class="form-section-head">
           <h3>配置预览</h3>
           <p>预览基于已保存的配置；修改后先保存再刷新。</p>
+        </div>
+        <div v-if="dirty && !isNew" class="stale-preview-banner" role="status">
+          <TriangleAlert :size="14" />
+          <span>当前表单有未保存的修改，下方显示上次保存的配置。</span>
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            :disabled="saving"
+            @click="saveAndRefreshPreview"
+          >
+            保存并刷新
+          </button>
         </div>
         <div class="preview-toolbar">
           <div class="row">
@@ -955,14 +1232,27 @@ function navigateTabs(event: KeyboardEvent): void {
     <footer class="editor-foot">
       <div class="row">
         <span class="hint">{{
-          isNew ? "保存后会生成独立的 npc.conf。" : "密钥仅保存在本机配置目录。"
+          isNew
+            ? "保存后会生成独立的 npc.conf。"
+            : dirty
+              ? `有未保存修改，按 ${modKey}S 可快速保存。`
+              : "配置已是最新状态。"
         }}</span>
       </div>
       <div class="row">
         <button
-          class="btn btn-primary"
+          v-if="dirty && !isNew"
+          class="btn btn-ghost"
           type="button"
           :disabled="saving"
+          @click="revertDraft"
+        >
+          重置更改
+        </button>
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="saving || (!dirty && !isNew)"
           @click="save"
         >
           <span v-if="saving" class="spinner" />
@@ -978,7 +1268,10 @@ function navigateTabs(event: KeyboardEvent): void {
 .editor {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .editor-head {
@@ -992,9 +1285,17 @@ function navigateTabs(event: KeyboardEvent): void {
 
 .editor-title {
   min-width: 0;
+  max-width: 100%;
+  flex: 1;
+}
+
+.editor-title .row {
+  flex-wrap: wrap;
+  gap: 6px 9px;
 }
 
 .editor-title h2 {
+  max-width: 100%;
   font-size: 18px;
   font-weight: 650;
   letter-spacing: -0.02em;
@@ -1016,10 +1317,28 @@ function navigateTabs(event: KeyboardEvent): void {
 
 .editor-actions {
   display: flex;
+  flex: none;
+  max-width: 100%;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+.editor-actions .btn-icon {
+  min-width: 34px;
+  min-height: 34px;
+}
+
+.action-sep {
+  width: 1px;
+  height: 18px;
+  margin-inline: 2px;
+  background: var(--border);
+}
+
+.danger-icon {
+  color: var(--error);
 }
 
 .danger-icon:hover:not(:disabled) {
@@ -1055,17 +1374,33 @@ function navigateTabs(event: KeyboardEvent): void {
 
 .tab {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 11px 10px 10px;
   border: 0;
   background: transparent;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 550;
   white-space: nowrap;
 }
 
+.tab-error-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--error);
+  flex: none;
+}
+
 .tab:hover {
   color: var(--text);
+}
+
+.tab:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius-sm);
 }
 
 .tab.active {
@@ -1085,8 +1420,10 @@ function navigateTabs(event: KeyboardEvent): void {
 
 .editor-body {
   flex: 1;
-  padding: 22px;
-  overflow: auto;
+  min-height: 0;
+  scroll-padding-block: 48px;
+  padding: 22px 22px 28px;
+  overflow-y: auto;
 }
 
 .form-section {
@@ -1097,24 +1434,23 @@ function navigateTabs(event: KeyboardEvent): void {
 }
 
 .form-section-head h3 {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 650;
 }
 
 .form-section-head p {
-  margin-top: 3px;
-  color: var(--text-3);
-  font-size: 13px;
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 13.5px;
 }
 
 .launch-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 16px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-soft);
+  padding: 14px 0;
+  border-top: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
 }
 .launch-options h3 {
   grid-column: 1 / -1;
@@ -1127,10 +1463,24 @@ function navigateTabs(event: KeyboardEvent): void {
   margin-top: -8px;
 }
 
+.sub-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.sub-group-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-2);
+}
+
 .switch-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-soft);
 }
 
 .switch-row {
@@ -1138,14 +1488,13 @@ function navigateTabs(event: KeyboardEvent): void {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 11px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-soft);
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--border-soft);
   cursor: pointer;
+  transition: background var(--speed) var(--ease);
 }
 
-[data-theme="light"] .switch-row {
+.switch-row:hover {
   background: var(--surface-2);
 }
 
@@ -1156,14 +1505,14 @@ function navigateTabs(event: KeyboardEvent): void {
 }
 
 .switch-row strong {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .switch-row small {
   color: var(--text-3);
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .compact-row {
@@ -1183,8 +1532,35 @@ function navigateTabs(event: KeyboardEvent): void {
 .snippet-row {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
   flex-wrap: wrap;
+}
+
+.snippet-select {
+  width: 170px;
+  min-height: 30px;
+  padding-block: 4px;
+  font-size: 12px;
+}
+
+.ini-help {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.ini-help summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.ini-help p {
+  margin-top: 6px;
+  line-height: 1.6;
+}
+
+.ini-help code {
+  font-family: var(--font-mono);
+  color: var(--text-2);
 }
 
 .extension-note {
@@ -1209,6 +1585,7 @@ function navigateTabs(event: KeyboardEvent): void {
 
 .preview-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1228,6 +1605,7 @@ function navigateTabs(event: KeyboardEvent): void {
 }
 
 .notice-error {
+  overflow-wrap: anywhere;
   padding: 10px 12px;
   border: 1px solid var(--error-border);
   border-radius: var(--radius-sm);
@@ -1236,10 +1614,24 @@ function navigateTabs(event: KeyboardEvent): void {
   font-size: 12px;
 }
 
+.stale-preview-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12px;
+}
+
+.stale-preview-banner span {
+  flex: 1;
+}
+
 .editor-foot {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1253,9 +1645,25 @@ function navigateTabs(event: KeyboardEvent): void {
   background: var(--surface);
 }
 
+@media (max-height: 760px) and (min-width: 901px) {
+  .editor-head {
+    padding-block: 14px 12px;
+  }
+  .editor-body {
+    padding-block: 16px;
+  }
+  .form-section {
+    gap: 14px;
+  }
+  .field-grid {
+    row-gap: 12px;
+  }
+}
+
 @media (max-width: 900px) {
   .editor-head {
     flex-direction: column;
+    gap: 12px;
   }
 
   .switch-grid {
@@ -1269,9 +1677,25 @@ function navigateTabs(event: KeyboardEvent): void {
     justify-content: flex-start;
   }
 
-  .editor-foot {
-    flex-direction: column;
-    align-items: stretch;
+  .action-sep {
+    display: none;
+  }
+
+  .editor-foot,
+  .editor-head,
+  .editor-body,
+  .tabs {
+    padding-inline: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .tab {
+    padding-inline: 7px;
+  }
+
+  .preview-section .hint {
+    overflow-wrap: anywhere;
   }
 }
 </style>

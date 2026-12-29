@@ -11,8 +11,13 @@ import type {
 export const useProfilesStore = defineStore("profiles", () => {
   const items = ref<Profile[]>([]);
   const importCommitInFlight = ref(false);
+  const importDialogSeq = ref(0);
   const selectedId = ref("");
   const search = ref("");
+
+  function requestImportDialog(): void {
+    importDialogSeq.value++;
+  }
 
   const filtered = computed(() => {
     const q = search.value.trim().toLowerCase();
@@ -113,6 +118,8 @@ export const useProfilesStore = defineStore("profiles", () => {
   return {
     items,
     importCommitInFlight,
+    importDialogSeq,
+    requestImportDialog,
     selectedId,
     search,
     filtered,

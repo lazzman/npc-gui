@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import {
   ArrowDownToLine,
   Eraser,
+  Pencil,
+  RotateCw,
   Search,
   TerminalSquare,
+  TriangleAlert,
   WrapText,
+  X,
 } from "lucide-vue-next";
 import type { LogEntry } from "@/lib/types";
-import { levelRank } from "@/lib/format";
+import { activeState, errorRecoveryHint, levelRank, stateLabel } from "@/lib/format";
 import { backend, errorMessage } from "@/lib/backend";
 import { useAppStore } from "@/stores/app";
 import { useProfilesStore } from "@/stores/profiles";
@@ -17,20 +21,25 @@ import { useRuntimesStore } from "@/stores/runtimes";
 import { useLogsStore } from "@/stores/logs";
 import LogConsole from "@/components/logs/LogConsole.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
-import EmptyState from "@/components/ui/EmptyState.vue";
+import StatusBadge from "@/components/ui/StatusBadge.vue";
 
 const app = useAppStore();
 const profiles = useProfilesStore();
 const runtimes = useRuntimesStore();
 const logs = useLogsStore();
 const route = useRoute();
+const router = useRouter();
 
 const selected = ref<string>("all");
 const minLevel = ref<string>("debug");
 const search = ref("");
 const follow = ref(true);
-const wrap = ref(false);
+const wrap = ref(true);
 const loading = ref(false);
+const clearing = ref(false);
+const consoleView = ref<InstanceType<typeof LogConsole> | null>(null);
+const searchInput = ref<HTMLInputElement | null>(null);
+let historyRevision = 0;
 
 const levelOptions = [
   { value: "debug", label: "全部" },
@@ -39,11 +48,6 @@ const levelOptions = [
   { value: "error", label: "错误" },
 ];
 
-const profileOptions = computed(() => [
-  { id: "all", name: "全部连接" },
-  ...profiles.items.map((p) => ({ id: p.id, name: p.name || "未命名连接" })),
-]);
-
 const selectedName = computed(() => {
   if (selected.value === "all") return "全部连接";
   return (
@@ -51,9 +55,17 @@ const selectedName = computed(() => {
   );
 });
 
-const currentState = computed(() => {
+const currentRuntime = computed(() => {
   if (selected.value === "all") return null;
-  return runtimes.get(selected.value).state;
+  return runtimes.get(selected.value);
+});
+
+const currentState = computed(() => currentRuntime.value?.state ?? null);
+
+const recoveryHint = computed(() => {
+  if (currentRuntime.value?.state !== "error" || !currentRuntime.value.lastError)
+    return "";
+  return errorRecoveryHint(currentRuntime.value.lastError);
 });
 
 function sourceEntries(): LogEntry[] {
@@ -61,67 +73,76 @@ function sourceEntries(): LogEntry[] {
   return logs.get(selected.value);
 }
 
-const filtered = computed(() => {
+const matches = computed(() => {
   const threshold = levelRank(minLevel.value);
   const q = search.value.trim().toLowerCase();
-  return sourceEntries()
-    .filter((entry) => levelRank(entry.level) >= threshold)
-    .filter((entry) => {
-      if (!q) return true;
-      return entry.text.toLowerCase().includes(q) || entry.level.includes(q);
-    })
-    .slice(-3000);
+  return sourceEntries().filter((entry) =>
+    levelRank(entry.level) >= threshold &&
+    (!q || entry.text.toLowerCase().includes(q) || entry.level.includes(q)),
+  );
 });
 
+const filtered = computed(() => matches.value.slice(-3000));
 const total = computed(() => sourceEntries().length);
-const truncated = computed(() => sourceEntries().length > 3000);
+const truncated = computed(() => matches.value.length > 3000);
+const emptyText = computed(() => {
+  if (loading.value) return "正在读取日志…";
+  if (total.value) return "没有匹配的日志，请调整日志等级或搜索内容。";
+  return selected.value === "all"
+    ? "还没有任何连接输出日志。"
+    : "该连接还没有日志。启动后 npc 的输出会实时显示。";
+});
 
 function profileName(id?: string): string {
   if (!id) return "系统";
   return profiles.items.find((p) => p.id === id)?.name || id.slice(0, 6);
 }
 
-function sourceState(id: string): string {
-  const state = runtimes.get(id).state;
-  if (state === "online") return "在线";
-  if (state === "reconnecting") return "重连中";
-  if (state === "starting") return "启动中";
-  if (state === "running") return "运行中";
-  if (state === "stopping") return "停止中";
-  if (state === "error") return "异常";
-  return "已停止";
-}
-
 async function loadHistory(id: string): Promise<void> {
-  if (id === "all") return;
-  loading.value = true;
+  const revision = ++historyRevision;
+  loading.value = id !== "all";
+  if (!loading.value) return;
   try {
-    const page = await backend.getLogs(id, 0, 5000);
-    logs.addPage(page);
+    const page = await backend.getLogs(id, 0, logs.maxLines);
+    if (revision === historyRevision) logs.addPage(page);
   } catch (err) {
-    app.toast("error", "读取日志失败", errorMessage(err));
+    if (revision === historyRevision)
+      app.toast("error", "读取日志失败", errorMessage(err));
   } finally {
-    loading.value = false;
+    if (revision === historyRevision) loading.value = false;
   }
 }
 
 function selectProfile(id: string): void {
   selected.value = id;
   follow.value = true;
-  if (id !== "all") void loadHistory(id);
+  void loadHistory(id);
 }
 
 async function clear(): Promise<void> {
-  if (selected.value === "all") {
+  if (clearing.value) return;
+  const id = selected.value;
+  if (id === "all") {
     app.toast("warn", "请选择具体连接后再清空日志");
     return;
   }
+  clearing.value = true;
   try {
-    await backend.clearLogs(selected.value);
-    logs.clear(selected.value);
-    app.toast("success", "日志已清空");
+    const result = await backend.clearLogs(id);
+    if (!result.ok) {
+      app.toast("error", "清空失败", result.message);
+      return;
+    }
+    if (selected.value === id) {
+      historyRevision++;
+      loading.value = false;
+    }
+    logs.clear(id);
+    app.toast("success", "已清空界面日志缓冲", "不会删除已写入磁盘的日志文件");
   } catch (err) {
     app.toast("error", "清空失败", errorMessage(err));
+  } finally {
+    clearing.value = false;
   }
 }
 
@@ -139,8 +160,82 @@ async function exportLogs(): Promise<void> {
   }
 }
 
-function scrollBottom(): void {
+function toggleFollow(): void {
+  if (follow.value) {
+    follow.value = false;
+    return;
+  }
   follow.value = true;
+  consoleView.value?.scrollToBottom();
+}
+
+function editSelectedProfile(): void {
+  if (selected.value === "all") return;
+  profiles.select(selected.value);
+  void router.push({ name: "profiles", query: { id: selected.value } });
+}
+
+const selectedBusy = computed(
+  () => selected.value !== "all" && runtimes.isBusy(selected.value),
+);
+
+async function restartSelectedProfile(): Promise<void> {
+  const id = selected.value;
+  if (id === "all" || runtimes.isBusy(id)) return;
+  const name = selectedName.value;
+  runtimes.setBusy(id, true);
+  try {
+    const result = await backend.restartProfile(id);
+    if (!result.ok) app.toast("error", "重启失败", result.message);
+    else app.toast("success", "已重新启动", name);
+  } catch (err) {
+    app.toast("error", "重启失败", errorMessage(err));
+  } finally {
+    runtimes.setBusy(id, false);
+  }
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+  const target = event.target as HTMLElement | null;
+  if (event.key === "Escape" && target === searchInput.value && search.value) {
+    search.value = "";
+    return;
+  }
+  const typing = Boolean(
+    target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable),
+  );
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
+    event.preventDefault();
+    searchInput.value?.focus();
+    searchInput.value?.select();
+    return;
+  }
+  if (!typing && event.key === "/") {
+    event.preventDefault();
+    searchInput.value?.focus();
+  }
+}
+
+onMounted(() => {
+  window.addEventListener("keydown", onKeydown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("keydown", onKeydown);
+});
+
+function dotClassFor(id: string): string {
+  const state = runtimes.get(id).state;
+  if (state === "online") return "dot-online";
+  if (state === "error") return "dot-error";
+  if (state === "stopping") return "dot-info";
+  if (activeState(state)) return "dot-warn";
+  return "";
 }
 
 watch(
@@ -156,27 +251,64 @@ watch(
   { immediate: true },
 );
 
-onMounted(() => {
-  if (selected.value !== "all") void loadHistory(selected.value);
-});
+watch(
+  () => route.query.level,
+  (value) => {
+    if (
+      typeof value === "string" &&
+      levelOptions.some((opt) => opt.value === value)
+    ) {
+      minLevel.value = value;
+    }
+  },
+  { immediate: true },
+);
+
 </script>
 
 <template>
   <div class="page logs-page">
     <header class="page-header">
       <div>
-        <h1 class="page-title">运行日志</h1>
+        <div class="row">
+          <h1 class="page-title">运行日志</h1>
+          <StatusBadge v-if="currentState" :state="currentState" />
+        </div>
         <p class="page-subtitle">
-          {{ selectedName }} · 最新日志实时追加，最多保留 5000 行内存缓冲。
+          {{ selectedName }} · 最新日志实时追加，当前内存缓冲上限
+          {{ logs.maxLines }} 行。
         </p>
       </div>
       <div class="page-actions">
-        <button class="btn btn-secondary" type="button" @click="exportLogs">
-          <ArrowDownToLine :size="14" /> 导出
-        </button>
-        <button class="btn btn-ghost" type="button" @click="clear">
-          <Eraser :size="14" /> 清空
-        </button>
+        <span v-if="selected === 'all'" class="actions-hint">
+          选择单个连接后可编辑、重启、导出或清空日志
+        </span>
+        <template v-else>
+          <button
+            class="btn btn-secondary"
+            type="button"
+            @click="editSelectedProfile"
+          >
+            <Pencil :size="14" /> 编辑连接
+          </button>
+          <button
+            class="btn btn-secondary"
+            type="button"
+            :disabled="selectedBusy"
+            @click="restartSelectedProfile"
+          >
+            <span v-if="selectedBusy" class="spinner" />
+            <RotateCw v-else :size="14" />
+            {{ selectedBusy ? "重启中" : "重启" }}
+          </button>
+          <button
+            class="btn btn-secondary"
+            type="button"
+            @click="exportLogs"
+          >
+            <ArrowDownToLine :size="14" /> 导出
+          </button>
+        </template>
       </div>
     </header>
 
@@ -189,6 +321,7 @@ onMounted(() => {
         <button
           class="source-item"
           :class="{ active: selected === 'all' }"
+          :aria-current="selected === 'all' || undefined"
           type="button"
           @click="selectProfile('all')"
         >
@@ -204,23 +337,17 @@ onMounted(() => {
           :key="profile.id"
           class="source-item"
           :class="{ active: selected === profile.id }"
+          :aria-current="selected === profile.id || undefined"
           type="button"
           @click="selectProfile(profile.id)"
         >
-          <span
-            class="dot"
-            :class="
-              runtimes.get(profile.id).state === 'online'
-                ? 'dot-online'
-                : runtimes.get(profile.id).state === 'error'
-                  ? 'dot-error'
-                  : ''
-            "
-          />
+          <span class="source-dot-slot">
+            <span class="dot" :class="dotClassFor(profile.id)" />
+          </span>
           <span class="source-copy">
-            <span class="ellipsis">{{ profile.name || "未命名连接" }}</span>
-            <small class="mono ellipsis">{{ profile.server }}</small>
-            <small class="source-state">{{ sourceState(profile.id) }}</small>
+            <span class="ellipsis" :title="profile.name">{{ profile.name || "未命名连接" }}</span>
+            <small class="mono ellipsis" :title="profile.server">{{ profile.server }}</small>
+            <small class="source-state">{{ stateLabel(runtimes.get(profile.id).state) }}</small>
           </span>
           <span class="source-count mono">{{
             logs.get(profile.id).length
@@ -235,7 +362,6 @@ onMounted(() => {
 
       <section class="console-panel panel">
         <div class="console-toolbar">
-          <div class="toolbar-left">
             <SegmentedControl
               v-model="minLevel"
               :options="levelOptions"
@@ -244,75 +370,86 @@ onMounted(() => {
             <div class="search-box">
               <Search :size="13" />
               <input
+                ref="searchInput"
                 v-model="search"
+                type="search"
                 class="search-input"
-                placeholder="搜索日志…"
+                placeholder="搜索日志… ( / )"
                 aria-label="搜索日志"
               />
+              <button
+                v-if="search"
+                class="clear-search"
+                type="button"
+                aria-label="清空日志搜索"
+                @click="search = ''"
+              >
+                <X :size="13" />
+              </button>
             </div>
-          </div>
           <div class="toolbar-right">
-            <span
-              v-if="currentState"
-              class="badge"
-              :class="
-                currentState === 'online'
-                  ? 'badge-ok'
-                  : currentState === 'error'
-                    ? 'badge-error'
-                    : 'badge-warn'
-              "
-            >
-              {{ currentState }}
-            </span>
             <button
               class="toolbar-btn"
               :class="{ active: wrap }"
+              :aria-pressed="wrap"
               type="button"
-              title="自动换行"
-              aria-label="自动换行"
+              title="切换自动换行"
               @click="wrap = !wrap"
             >
               <WrapText :size="14" />
+              <span class="toolbar-label">换行</span>
             </button>
             <button
               class="toolbar-btn"
               :class="{ active: follow }"
+              :aria-pressed="follow"
               type="button"
-              title="跟随最新日志"
-              aria-label="跟随最新日志"
-              @click="scrollBottom"
+              :title="follow ? '点击暂停自动跟随' : '点击恢复跟随最新日志'"
+              @click="toggleFollow"
             >
               <ArrowDownToLine :size="14" />
-              <span>跟随</span>
+              <span class="toolbar-label">{{ follow ? "跟随中" : "跟随" }}</span>
             </button>
           </div>
         </div>
 
+        <div v-if="recoveryHint" class="recovery-tip">
+          <TriangleAlert :size="14" />
+          <span>{{ recoveryHint }}</span>
+        </div>
+
         <div v-if="truncated" class="truncate-tip">
-          仅显示最后 3000 行，更多日志请在磁盘文件中查看。
+          仅渲染最后 3000 行（当前上限 {{ logs.maxLines }} 行），更多日志请在磁盘文件中查看。
         </div>
 
         <div class="console-wrap">
           <LogConsole
+            ref="consoleView"
             v-model:follow="follow"
             :entries="filtered"
             :wrap="wrap"
             :show-profile="selected === 'all'"
             :profile-name="profileName"
-            :empty-text="
-              selected === 'all'
-                ? '还没有任何连接输出日志。'
-                : '该连接还没有日志。启动后 npc 的输出会实时显示。'
-            "
+            :empty-text="emptyText"
           />
         </div>
 
         <footer class="console-foot">
           <span class="mono">{{ filtered.length }} / {{ total }} 行</span>
-          <span class="subtle small"
+          <span class="subtle small foot-note"
             >日志可能包含 vkey 派生凭据，导出前请确认分享范围。</span
           >
+          <button
+            v-if="selected !== 'all'"
+            class="btn btn-ghost btn-sm clear-btn"
+            type="button"
+            :disabled="clearing || total === 0"
+            :title="total === 0 ? '当前没有可清空的日志' : '立即清空当前连接的界面内存日志（不影响落盘文件）'"
+            @click="clear"
+          >
+            <span v-if="clearing" class="spinner" />
+            <Eraser v-else :size="13" /> 清空缓冲
+          </button>
         </footer>
       </section>
     </div>
@@ -321,8 +458,8 @@ onMounted(() => {
 
 <style scoped>
 .logs-page {
-  max-width: 1520px;
-  height: 100vh;
+  height: 100%;
+  min-height: 480px;
   display: flex;
   flex-direction: column;
   padding-bottom: 24px;
@@ -340,7 +477,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden;
+  overflow: auto;
   padding: 8px;
 }
 
@@ -353,24 +490,61 @@ onMounted(() => {
 
 .source-item {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 9px 8px;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  padding: 9px 9px;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   text-align: left;
+  transition:
+    background var(--speed) var(--ease),
+    border-color var(--speed) var(--ease),
+    color var(--speed) var(--ease);
 }
 
 .source-item:hover {
   background: var(--surface-2);
+  border-color: var(--border);
 }
 
 .source-item.active {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--selected-text);
+}
+
+.source-item.active .source-copy small,
+.source-item.active .source-count {
+  color: var(--selected-muted);
+}
+
+.source-item.active .source-icon {
+  background: rgb(255 255 255 / 12%);
+  color: var(--selected-accent);
+}
+
+[data-theme="light"] .source-item.active .dot {
+  background: #c8c1b6;
+}
+
+[data-theme="light"] .source-item.active .dot-online {
+  background: #4ef0aa;
+}
+
+[data-theme="light"] .source-item.active .dot-warn {
+  background: #ffd15c;
+}
+
+[data-theme="light"] .source-item.active .dot-error {
+  background: #ff9c87;
+}
+
+[data-theme="light"] .source-item.active .dot-info {
+  background: #8ec5ff;
 }
 
 .source-icon {
@@ -379,7 +553,7 @@ onMounted(() => {
   width: 26px;
   height: 26px;
   flex: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg-soft);
   color: var(--text-3);
 }
@@ -398,8 +572,8 @@ onMounted(() => {
   font-size: 12px;
 }
 
-.source-state {
-  color: var(--text-2) !important;
+.source-copy .source-state {
+  color: var(--text-2);
 }
 
 .source-count {
@@ -408,9 +582,17 @@ onMounted(() => {
   flex: none;
 }
 
-.source-item > .dot {
-  width: 5px;
-  height: 5px;
+.source-dot-slot {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+
+.source-dot-slot > .dot {
+  width: 6px;
+  height: 6px;
   flex: none;
 }
 
@@ -432,21 +614,20 @@ onMounted(() => {
 }
 
 .console-toolbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   padding: 9px 12px;
   border-bottom: 1px solid var(--border-soft);
   background: var(--surface);
 }
 
-.toolbar-left,
 .toolbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .search-box {
@@ -466,7 +647,8 @@ onMounted(() => {
 }
 
 .search-input {
-  width: 190px;
+  min-width: 0;
+  width: 100%;
   height: 30px;
   border: 0;
   outline: 0;
@@ -475,27 +657,79 @@ onMounted(() => {
   font-size: 13px;
 }
 
+.search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.clear-search {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-3);
+}
+
+.clear-search:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.clear-btn {
+  margin-left: auto;
+  color: var(--text-2);
+}
+
 .toolbar-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-3);
+  height: 32px;
+  padding: 0 9px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--text-2);
   font-size: 12px;
+  font-weight: 700;
 }
 
 .toolbar-btn:hover {
+  border-color: var(--border-strong);
   background: var(--surface-2);
   color: var(--text);
 }
 
 .toolbar-btn.active {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--ink-on);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.actions-hint {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+  font-size: 12px;
+  margin-right: 4px;
+}
+
+.recovery-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--error-border);
+  background: var(--error-soft);
+  color: var(--error);
+  font-size: 12px;
+}
+
+.recovery-tip > svg {
+  flex: none;
 }
 
 .truncate-tip {
@@ -523,15 +757,31 @@ onMounted(() => {
   font-size: 12px;
 }
 
+.foot-note {
+  flex: 1;
+  min-width: 0;
+}
+
+.console-foot .mono {
+  white-space: nowrap;
+  flex: none;
+}
+
 @media (max-width: 1000px) {
   .logs-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .profiles-rail {
     flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    max-height: none;
     overflow-x: auto;
-    max-height: 68px;
+    overflow-y: hidden;
   }
 
   .rail-head,
@@ -541,36 +791,54 @@ onMounted(() => {
 
   .source-item {
     width: auto;
+    max-width: none;
     flex: none;
+    padding: 6px 10px 6px 6px;
+    white-space: nowrap;
   }
 
-  .source-copy small:not(.source-state),
+  .source-icon,
+  .source-dot-slot {
+    width: 20px;
+    height: 20px;
+  }
+
+  .source-copy small,
   .source-count {
     display: none;
   }
+}
 
-  .source-state { display: inline !important; }
+@media (max-width: 560px) {
+  .logs-page {
+    min-height: 540px;
+  }
+
+  .toolbar-btn {
+    min-height: 38px;
+    padding: 0 11px;
+  }
 
   .console-toolbar {
-    flex-direction: column;
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .toolbar-left {
+  .console-toolbar :deep(.segmented) {
+    grid-column: 1 / -1;
+  }
+
+  .console-toolbar :deep(.segmented-item) {
+    flex: 1;
+  }
+
+  .console-foot {
     flex-wrap: wrap;
-  }
-  .toolbar-left :deep(.segmented) {
-    flex-shrink: 0;
-    max-width: 100%;
-    overflow-x: auto;
-  }
-  .toolbar-left .search-box {
-    flex-basis: 100%;
-    width: 100%;
+    gap: 6px 10px;
   }
 
-  .search-input {
-    width: 100%;
+  .foot-note {
+    flex-basis: 100%;
+    order: 3;
   }
 }
 </style>

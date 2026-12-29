@@ -31,6 +31,9 @@ export function watchTheme(preference: () => string): () => void {
     document.documentElement.dataset.theme = resolved;
     document.documentElement.dataset.themeMode = mode;
     document.documentElement.style.colorScheme = resolved;
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", resolved === "dark" ? "#b83515" : "#b83211");
   };
   const stop = watch(preference, apply, { immediate: true });
   let removeSystemListener = (): void => {};

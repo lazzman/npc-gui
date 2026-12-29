@@ -35,30 +35,18 @@ withDefaults(
           <stop offset="0.5" stop-color="#8fa3ff" />
           <stop offset="1" stop-color="#6179ef" />
         </linearGradient>
-        <radialGradient id="bm-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0" stop-color="#5be7c8" stop-opacity="0.2" />
-          <stop offset="1" stop-color="#5be7c8" stop-opacity="0" />
-        </radialGradient>
       </defs>
 
+      <rect x="1.5" y="1.5" width="45" height="45" rx="8" fill="#171614" />
       <rect
-        x="1.25"
-        y="1.25"
-        width="45.5"
-        height="45.5"
-        rx="13"
-        fill="var(--surface-2)"
-      />
-      <rect
-        x="1.25"
-        y="1.25"
-        width="45.5"
-        height="45.5"
-        rx="13"
-        stroke="var(--border-strong)"
+        x="1.5"
+        y="1.5"
+        width="45"
+        height="45"
+        rx="8"
+        stroke="rgb(253 250 244 / 24%)"
         stroke-width="1.5"
       />
-      <circle cx="24" cy="24" r="17" fill="url(#bm-glow)" />
 
       <g stroke-linecap="round">
         <path d="M14.6 34.6V13.8" stroke="url(#bm-teal)" stroke-width="5.2" />
@@ -67,8 +55,8 @@ withDefaults(
       <path
         d="M17.4 17.3 30.6 30.4"
         stroke="#bffcf1"
-        stroke-opacity="0.42"
-        stroke-width="1.2"
+        stroke-opacity="0.52"
+        stroke-width="1.4"
         stroke-linecap="round"
       />
 
@@ -78,7 +66,7 @@ withDefaults(
         r="2.35"
         fill="#0b171d"
         stroke="#5be7c8"
-        stroke-width="1.05"
+        stroke-width="1.1"
       />
       <circle cx="19.7" cy="20.2" r="0.72" fill="#a5ffed" />
       <circle
@@ -87,7 +75,7 @@ withDefaults(
         r="3.15"
         fill="#0b171d"
         stroke="#d8fff8"
-        stroke-width="1.25"
+        stroke-width="1.3"
       />
       <circle cx="24" cy="24.7" r="0.95" fill="#ffffff" />
       <circle
@@ -96,7 +84,7 @@ withDefaults(
         r="2.35"
         fill="#0b171d"
         stroke="#8fa3ff"
-        stroke-width="1.05"
+        stroke-width="1.1"
       />
       <circle cx="28.3" cy="29.2" r="0.72" fill="#dfe5ff" />
     </svg>
@@ -107,7 +95,7 @@ withDefaults(
 .brand-mark {
   display: inline-flex;
   flex: none;
-  border-radius: 13px;
+  border-radius: 8px;
 }
 
 .brand-mark svg {

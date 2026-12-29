@@ -106,6 +106,8 @@ onBeforeUnmount(clearFeedback);
         class="input mono"
         type="text"
         spellcheck="false"
+        autocomplete="off"
+        :aria-invalid="Boolean(error)"
         :placeholder="props.placeholder"
         aria-label="NPS 启动命令"
         @input="clearFeedback"
@@ -115,7 +117,7 @@ onBeforeUnmount(clearFeedback);
       <button
         class="btn btn-secondary btn-sm"
         type="button"
-        :disabled="loading"
+        :disabled="loading || !command.trim()"
         @click="parse()"
       >
         <span v-if="loading" class="spinner" />
@@ -124,10 +126,10 @@ onBeforeUnmount(clearFeedback);
       </button>
     </div>
 
-    <p v-if="error" class="fill-error">
+    <p v-if="error" class="fill-error" role="alert">
       <CircleAlert :size="13" /> {{ error }}
     </p>
-    <p v-else-if="warning" class="fill-warning">
+    <p v-else-if="warning" class="fill-warning" role="status">
       <TriangleAlert :size="13" /> {{ warning }}
     </p>
     <p v-else class="fill-hint">
@@ -161,7 +163,7 @@ onBeforeUnmount(clearFeedback);
   height: 28px;
   flex: none;
   border: 1px solid var(--accent-border);
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--accent);
 }
@@ -188,7 +190,7 @@ onBeforeUnmount(clearFeedback);
   flex: none;
   padding: 1px 6px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   color: var(--text-4);
   font-size: 12px;
 }

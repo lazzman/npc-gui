@@ -31,6 +31,8 @@ function scrollToBottom(): void {
   el.scrollTop = el.scrollHeight;
 }
 
+defineExpose({ scrollToBottom });
+
 function nearBottom(): boolean {
   const el = viewport.value;
   if (!el) return true;
@@ -46,7 +48,7 @@ function onScroll(): void {
 }
 
 watch(
-  () => props.entries,
+  [() => props.entries, () => props.wrap],
   async () => {
     if (!props.follow) return;
     await nextTick();
@@ -71,8 +73,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div ref="viewport" class="console" :class="{ wrap }" @scroll="onScroll">
-    <div v-if="!entries.length" class="console-empty">
+  <div ref="viewport" class="console" role="region" aria-label="日志内容" tabindex="0" :class="{ wrap }" @scroll="onScroll">
+    <div v-if="!entries.length" class="console-empty" role="status">
       <Terminal :size="24" :stroke-width="1.5" />
       <p>{{ emptyText }}</p>
     </div>
@@ -110,6 +112,10 @@ onMounted(() => {
 .console-lines {
   min-width: max-content;
   padding: 2px 12px;
+}
+
+.console:focus-visible {
+  outline-offset: -2px;
 }
 
 .console.wrap .console-lines {
@@ -182,6 +188,7 @@ onMounted(() => {
 
 .log-profile {
   flex: none;
+  white-space: nowrap;
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -211,5 +218,18 @@ onMounted(() => {
 .console-empty p {
   max-width: 420px;
   line-height: 1.6;
+}
+
+@media (max-width: 530px) {
+  .console.wrap .log-line {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-block: 4px;
+  }
+
+  .console.wrap .log-text {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
 }
 </style>

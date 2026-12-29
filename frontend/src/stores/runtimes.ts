@@ -4,6 +4,7 @@ import type { RuntimeInfo } from '@/lib/types'
 
 export const useRuntimesStore = defineStore('runtimes', () => {
   const map = ref<Record<string, RuntimeInfo>>({})
+  const busyMap = ref<Record<string, boolean>>({})
 
   const list = computed(() => Object.values(map.value))
   const runningCount = computed(
@@ -13,6 +14,13 @@ export const useRuntimesStore = defineStore('runtimes', () => {
       ).length,
   )
   const onlineCount = computed(() => list.value.filter((item) => item.state === 'online').length)
+  const errorCount = computed(() => list.value.filter((item) => item.state === 'error').length)
+  const pendingCount = computed(
+    () =>
+      list.value.filter((item) =>
+        ['starting', 'running', 'reconnecting', 'stopping'].includes(item.state),
+      ).length,
+  )
   const reconnects = computed(() => list.value.reduce((sum, item) => sum + (item.reconnects || 0), 0))
 
   function setAll(items: RuntimeInfo[]): void {
@@ -34,5 +42,34 @@ export const useRuntimesStore = defineStore('runtimes', () => {
     return get(id).state
   }
 
-  return { map, list, runningCount, onlineCount, reconnects, setAll, upsert, get, stateOf }
+  function isBusy(id: string): boolean {
+    return Boolean(id && busyMap.value[id])
+  }
+
+  function setBusy(id: string, value: boolean): void {
+    if (!id) return
+    if (value) {
+      busyMap.value = { ...busyMap.value, [id]: true }
+    } else if (busyMap.value[id]) {
+      const next = { ...busyMap.value }
+      delete next[id]
+      busyMap.value = next
+    }
+  }
+
+  return {
+    map,
+    list,
+    runningCount,
+    onlineCount,
+    errorCount,
+    pendingCount,
+    reconnects,
+    setAll,
+    upsert,
+    get,
+    stateOf,
+    isBusy,
+    setBusy,
+  }
 })

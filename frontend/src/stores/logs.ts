@@ -1,12 +1,17 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import type { LogEntry, LogPage } from '@/lib/types'
-
-const MAX_LINES = 5000
+import { useAppStore } from './app'
 
 export const useLogsStore = defineStore('logs', () => {
   const byProfile = ref<Record<string, LogEntry[]>>({})
   const seen = new Map<string, Set<number>>()
+
+  const maxLines = computed(() => {
+    const raw = useAppStore().settings.maxLogLines
+    if (!Number.isFinite(raw) || raw < 500) return 5000
+    return Math.min(50000, Math.round(raw))
+  })
 
   const all = computed(() => {
     const merged: LogEntry[] = []
@@ -30,6 +35,28 @@ export const useLogsStore = defineStore('logs', () => {
     return set
   }
 
+  function trimAll(cap: number): void {
+    let changed = false
+    const updated: Record<string, LogEntry[]> = { ...byProfile.value }
+    for (const [id, list] of Object.entries(byProfile.value)) {
+      if (list.length <= cap) continue
+      const set = ensureSeen(id)
+      const removed = list.slice(0, list.length - cap)
+      for (const entry of removed) set.delete(entry.seq)
+      updated[id] = list.slice(-cap)
+      changed = true
+    }
+    if (changed) byProfile.value = updated
+  }
+
+  watch(
+    maxLines,
+    (cap) => {
+      trimAll(cap)
+    },
+    { flush: 'sync' },
+  )
+
   function merge(profileId: string, entries: LogEntry[]): void {
     if (!profileId || !entries?.length) return
     const set = ensureSeen(profileId)
@@ -42,10 +69,11 @@ export const useLogsStore = defineStore('logs', () => {
     }
     if (!additions.length) return
     let next = current.concat(additions)
-    if (next.length > MAX_LINES) {
-      const removed = next.slice(0, next.length - MAX_LINES)
+    const cap = maxLines.value
+    if (next.length > cap) {
+      const removed = next.slice(0, next.length - cap)
       for (const entry of removed) set.delete(entry.seq)
-      next = next.slice(-MAX_LINES)
+      next = next.slice(-cap)
     }
     byProfile.value = { ...byProfile.value, [profileId]: next }
   }
@@ -87,5 +115,5 @@ export const useLogsStore = defineStore('logs', () => {
     return list.length ? list[list.length - 1].seq : 0
   }
 
-  return { byProfile, all, alerts, addPage, hydrate, setForProfile, get, clear, lastSeq }
+  return { byProfile, all, alerts, maxLines, addPage, hydrate, setForProfile, get, clear, lastSeq }
 })

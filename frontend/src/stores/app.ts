@@ -43,6 +43,14 @@ export const useAppStore = defineStore("app", () => {
   const settings = ref<Settings>({ ...defaultSettings });
   const themeOverride = ref<string | null>(null);
   const settingsSaving = ref(false);
+  const refreshing = ref(false);
+  type SettingsOp =
+    | { mode: "full"; next: Settings }
+    | { mode: "patch"; patch: Partial<Settings> };
+  let queuedSettingsOp: SettingsOp | null = null;
+  let queuedSettingsResolvers: Array<(res: OperationResult) => void> = [];
+  let refreshPromise: Promise<void> | null = null;
+  let refreshPending = false;
   const binary = ref<BinaryInfo | null>(null);
   const binaryCandidates = ref<BinaryInfo[]>([]);
   const binaryProgress = ref<UpdateProgress | null>(null);
@@ -52,6 +60,7 @@ export const useAppStore = defineStore("app", () => {
   const warnings = ref<string[]>([]);
   const toasts = ref<Toast[]>([]);
   const closeRequest = ref<number | null>(null);
+  const lastRefreshedAt = ref<number>(Date.now());
   const setupSkipped = ref(false);
   const firstRun = ref(false);
   const theme = computed(
@@ -68,6 +77,15 @@ export const useAppStore = defineStore("app", () => {
   });
 
   let toastSeq = 0;
+  const toastTimers = new Map<number, { timer: number | null; remaining: number; startedAt: number }>();
+
+  function scheduleToastDismiss(id: number, delay: number): void {
+    const timer = window.setTimeout(() => {
+      toastTimers.delete(id);
+      dismissToast(id);
+    }, delay);
+    toastTimers.set(id, { timer, remaining: delay, startedAt: Date.now() });
+  }
 
   function toast(
     level: Toast["level"],
@@ -76,17 +94,45 @@ export const useAppStore = defineStore("app", () => {
   ): void {
     const item: Toast = { id: ++toastSeq, level, message, detail };
     toasts.value = [...toasts.value, item];
-    window.setTimeout(
-      () => dismissToast(item.id),
-      level === "error" ? 7000 : 4200,
-    );
+    if (level !== "error") {
+      scheduleToastDismiss(item.id, 4200);
+    }
+  }
+
+  function pauseToast(id: number): void {
+    const entry = toastTimers.get(id);
+    if (!entry || entry.timer === null) return;
+    window.clearTimeout(entry.timer);
+    const elapsed = Date.now() - entry.startedAt;
+    entry.remaining = Math.max(1500, entry.remaining - elapsed);
+    entry.timer = null;
+  }
+
+  function resumeToast(id: number): void {
+    const entry = toastTimers.get(id);
+    if (!entry || entry.timer !== null) return;
+    scheduleToastDismiss(id, entry.remaining);
   }
 
   function dismissToast(id: number): void {
+    const entry = toastTimers.get(id);
+    if (entry?.timer !== null && entry?.timer !== undefined) {
+      window.clearTimeout(entry.timer);
+    }
+    toastTimers.delete(id);
     toasts.value = toasts.value.filter((t) => t.id !== id);
   }
 
+  function clearToasts(): void {
+    for (const entry of toastTimers.values()) {
+      if (entry.timer !== null) window.clearTimeout(entry.timer);
+    }
+    toastTimers.clear();
+    toasts.value = [];
+  }
+
   function applyBootstrap(data: Bootstrap, clearThemePreview = true): void {
+    lastRefreshedAt.value = Date.now();
     appInfo.value = data.app;
     settings.value = { ...defaultSettings, ...data.settings };
     settings.value.theme = normalizeTheme(settings.value.theme);
@@ -118,32 +164,100 @@ export const useAppStore = defineStore("app", () => {
   }
 
   async function refresh(): Promise<void> {
-    try {
-      const data = await backend.getBootstrap();
-      applyBootstrap(data, false);
-    } catch (err) {
-      toast("error", "刷新状态失败", errorMessage(err));
+    if (refreshPromise) {
+      refreshPending = true;
+      return refreshPromise;
     }
+    refreshing.value = true;
+    const run = (async () => {
+      try {
+        do {
+          refreshPending = false;
+          try {
+            const data = await backend.getBootstrap();
+            applyBootstrap(data, false);
+          } catch (err) {
+            toast("error", "刷新状态失败", errorMessage(err));
+          }
+        } while (refreshPending);
+      } finally {
+        refreshing.value = false;
+        refreshPromise = null;
+      }
+    })();
+    refreshPromise = run;
+    return run;
   }
 
-  async function saveSettings(next: Settings): Promise<OperationResult> {
-    if (settingsSaving.value)
-      return { ok: false, message: "设置正在保存，请稍后重试" };
+  function enqueueSettingsOp(op: SettingsOp): Promise<OperationResult> {
+    if (op.mode === "full") {
+      queuedSettingsOp = { mode: "full", next: { ...op.next } };
+    } else if (queuedSettingsOp?.mode === "full") {
+      queuedSettingsOp = {
+        mode: "full",
+        next: { ...queuedSettingsOp.next, ...op.patch },
+      };
+    } else if (queuedSettingsOp?.mode === "patch") {
+      queuedSettingsOp = {
+        mode: "patch",
+        patch: { ...queuedSettingsOp.patch, ...op.patch },
+      };
+    } else {
+      queuedSettingsOp = { mode: "patch", patch: { ...op.patch } };
+    }
+    return new Promise<OperationResult>((resolve) => {
+      queuedSettingsResolvers.push(resolve);
+      if (!settingsSaving.value) {
+        void drainSettingsQueue();
+      }
+    });
+  }
+
+  async function drainSettingsQueue(): Promise<void> {
+    if (settingsSaving.value) return;
     settingsSaving.value = true;
     try {
-      const res = await backend.saveSettings(next);
-      if (res.result.ok) {
-        settings.value = { ...res.settings };
-        settings.value.theme = normalizeTheme(settings.value.theme);
-        themeOverride.value = null;
-        rememberThemePreference(settings.value.theme);
+      while (queuedSettingsOp) {
+        const op = queuedSettingsOp;
+        const resolvers = queuedSettingsResolvers;
+        queuedSettingsOp = null;
+        queuedSettingsResolvers = [];
+
+        const batch: Settings =
+          op.mode === "full"
+            ? { ...op.next }
+            : { ...settings.value, ...op.patch };
+
+        let batchResult: OperationResult;
+        try {
+          const res = await backend.saveSettings(batch);
+          if (res.result.ok) {
+            settings.value = { ...res.settings };
+            settings.value.theme = normalizeTheme(settings.value.theme);
+            themeOverride.value = null;
+            rememberThemePreference(settings.value.theme);
+          }
+          batchResult = res.result;
+        } catch (err) {
+          batchResult = { ok: false, message: errorMessage(err) };
+        }
+
+        if (!queuedSettingsOp) {
+          settingsSaving.value = false;
+        }
+        for (const resolve of resolvers) resolve(batchResult);
       }
-      return res.result;
-    } catch (err) {
-      return { ok: false, message: errorMessage(err) };
     } finally {
       settingsSaving.value = false;
     }
+  }
+
+  function patchSettings(patch: Partial<Settings>): Promise<OperationResult> {
+    return enqueueSettingsOp({ mode: "patch", patch });
+  }
+
+  function saveSettings(next: Settings): Promise<OperationResult> {
+    return enqueueSettingsOp({ mode: "full", next });
   }
 
   function previewTheme(mode: string): void {
@@ -247,7 +361,12 @@ export const useAppStore = defineStore("app", () => {
   }
 
   async function cancelUpdate(): Promise<void> {
-    await backend.cancelAppUpdate();
+    try {
+      const res = await backend.cancelAppUpdate();
+      if (res && !res.ok) toast("warn", "取消更新失败", res.message);
+    } catch (err) {
+      toast("error", "取消更新失败", errorMessage(err));
+    }
   }
 
   async function applyUpdate(stopAll: boolean): Promise<boolean> {
@@ -266,8 +385,13 @@ export const useAppStore = defineStore("app", () => {
   }
 
   async function discardUpdate(): Promise<void> {
-    await backend.discardAppUpdate();
-    await refreshUpdate();
+    try {
+      const res = await backend.discardAppUpdate();
+      if (res && !res.ok) toast("warn", "放弃更新失败", res.message);
+      await refreshUpdate();
+    } catch (err) {
+      toast("error", "放弃更新失败", errorMessage(err));
+    }
   }
 
   async function refreshUpdate(): Promise<void> {
@@ -291,26 +415,48 @@ export const useAppStore = defineStore("app", () => {
   }
 
   async function openDataDir(): Promise<void> {
-    const res = await backend.openDataDir();
-    if (!res.ok) toast("error", "打开目录失败", res.message);
+    try {
+      const res = await backend.openDataDir();
+      if (!res.ok) toast("error", "打开目录失败", res.message);
+    } catch (err) {
+      toast("error", "打开目录失败", errorMessage(err));
+    }
   }
 
   async function openUpdateLog(): Promise<void> {
-    const res = await backend.openUpdateLog();
-    if (!res.ok) toast("warn", "更新日志", res.message);
+    try {
+      const res = await backend.openUpdateLog();
+      if (!res.ok) toast("warn", "更新日志", res.message);
+    } catch (err) {
+      toast("error", "打开更新日志失败", errorMessage(err));
+    }
   }
 
   async function openReleasePage(): Promise<void> {
-    const res = await backend.openReleasePage();
-    if (!res.ok) toast("info", "开发构建", res.message);
+    try {
+      const res = await backend.openReleasePage();
+      if (!res.ok) toast("info", "开发构建", res.message);
+    } catch (err) {
+      toast("error", "打开发布页失败", errorMessage(err));
+    }
   }
 
   async function openNpcReleasePage(): Promise<void> {
-    await backend.openNpcReleasePage();
+    try {
+      const res = await backend.openNpcReleasePage();
+      if (res && !res.ok) toast("error", "打开上游发布页失败", res.message);
+    } catch (err) {
+      toast("error", "打开上游发布页失败", errorMessage(err));
+    }
   }
 
   async function openExternal(url: string): Promise<void> {
-    await backend.openExternal(url);
+    try {
+      const res = await backend.openExternal(url);
+      if (res && !res.ok) toast("error", "打开链接失败", res.message);
+    } catch (err) {
+      toast("error", "打开链接失败", errorMessage(err));
+    }
   }
 
   async function getDiagnostics(): Promise<string> {
@@ -328,6 +474,7 @@ export const useAppStore = defineStore("app", () => {
     appInfo,
     settings,
     settingsSaving,
+    refreshing,
     binary,
     binaryCandidates,
     binaryProgress,
@@ -337,6 +484,7 @@ export const useAppStore = defineStore("app", () => {
     warnings,
     toasts,
     closeRequest,
+    lastRefreshedAt,
     setupSkipped,
     firstRun,
     theme,
@@ -346,9 +494,13 @@ export const useAppStore = defineStore("app", () => {
     updateReady,
     needsSetup,
     toast,
+    pauseToast,
+    resumeToast,
     dismissToast,
+    clearToasts,
     load,
     refresh,
+    patchSettings,
     saveSettings,
     detectNpcBinaries,
     pickNpcBinary,

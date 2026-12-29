@@ -1,21 +1,57 @@
 <script setup lang="ts">
-import { useId } from "vue";
-import { ArrowRight, ShieldCheck } from "lucide-vue-next";
+import { onMounted, reactive, ref, useId } from "vue";
+import { ArrowRight, Eye, EyeOff, ShieldCheck, TriangleAlert } from "lucide-vue-next";
 import type { ImportCandidate } from "@/lib/types";
 import { showAdmitKey, showSubprotocol } from "@/lib/command-import";
+import { useProfilesStore } from "@/stores/profiles";
 
 withDefaults(defineProps<{ selectable?: boolean; disabled?: boolean }>(), {
   selectable: true,
   disabled: false,
 });
 const candidates = defineModel<ImportCandidate[]>({ required: true });
+const profiles = useProfilesStore();
 const reviewId = useId();
+const heading = ref<HTMLElement | null>(null);
+const revealed = reactive<Record<string, boolean>>({});
+
+function isDuplicate(candidate: ImportCandidate): boolean {
+  const name = candidate.profile.name.trim().toLowerCase();
+  const server = candidate.profile.server.trim().toLowerCase();
+  return profiles.items.some(
+    (p) =>
+      (name && p.name.trim().toLowerCase() === name) ||
+      (server && p.server.trim().toLowerCase() === server),
+  );
+}
+
+function redactedProxy(url?: string): string {
+  if (!url) return "未配置";
+  try {
+    const parsed = new URL(url);
+    return `${parsed.protocol}//${parsed.host}（已隐藏凭据）`;
+  } catch {
+    return "已配置，保存后可在网络设置查看";
+  }
+}
+
+function isRevealed(key: string): boolean {
+  return Boolean(revealed[key]);
+}
+
+function toggleReveal(key: string): void {
+  revealed[key] = !revealed[key];
+}
+
+onMounted(() => {
+  if (document.activeElement === document.body) heading.value?.focus();
+});
 </script>
 
 <template>
   <div class="import-review">
     <div class="review-heading">
-      <h3>核对导入字段</h3>
+      <h3 ref="heading" tabindex="-1">核对导入字段</h3>
       <span><ShieldCheck :size="14" /> 密钥默认隐藏</span>
     </div>
     <fieldset
@@ -37,26 +73,52 @@ const reviewId = useId();
         <span v-else>{{ candidate.profile.name || "未命名连接" }}</span>
       </legend>
       <div class="mapping-row">
-        <span class="source-key">名称</span><ArrowRight :size="14" />
+        <code class="source-key">name</code><ArrowRight :size="14" />
         <label :for="reviewId + index + '-name'">档案名称</label>
-        <input
-          :id="reviewId + index + '-name'"
-          v-model="candidate.profile.name"
-          class="input"
-          maxlength="64"
-          :disabled="!candidate.selected"
-        />
+        <div class="mapping-control">
+          <input
+            :id="reviewId + index + '-name'"
+            v-model="candidate.profile.name"
+            class="input"
+            maxlength="64"
+            :aria-invalid="
+              candidate.selected && !candidate.profile.name.trim()
+                ? 'true'
+                : 'false'
+            "
+            :disabled="!candidate.selected"
+          />
+          <span
+            v-if="candidate.selected && !candidate.profile.name.trim()"
+            class="error-text"
+            role="alert"
+            >请填写档案名称</span
+          >
+        </div>
       </div>
       <div class="mapping-row">
-        <span class="source-key">服务端 / 路径</span><ArrowRight :size="14" />
+        <code class="source-key">server</code><ArrowRight :size="14" />
         <label :for="reviewId + index + '-server'">服务端地址</label>
-        <input
-          :id="reviewId + index + '-server'"
-          v-model="candidate.profile.server"
-          class="input mono"
-          spellcheck="false"
-          :disabled="!candidate.selected"
-        />
+        <div class="mapping-control">
+          <input
+            :id="reviewId + index + '-server'"
+            v-model="candidate.profile.server"
+            class="input mono"
+            spellcheck="false"
+            :aria-invalid="
+              candidate.selected && !candidate.profile.server.trim()
+                ? 'true'
+                : 'false'
+            "
+            :disabled="!candidate.selected"
+          />
+          <span
+            v-if="candidate.selected && !candidate.profile.server.trim()"
+            class="error-text"
+            role="alert"
+            >请填写服务端地址</span
+          >
+        </div>
       </div>
       <div class="mapping-row">
         <code class="source-key">type</code><ArrowRight :size="14" />
@@ -81,14 +143,41 @@ const reviewId = useId();
       <div class="mapping-row">
         <code class="source-key">vkey</code><ArrowRight :size="14" />
         <label :for="reviewId + index + '-vkey'">客户端密钥</label>
-        <input
-          :id="reviewId + index + '-vkey'"
-          v-model="candidate.profile.vkey"
-          class="input mono"
-          type="password"
-          autocomplete="new-password"
-          :disabled="!candidate.selected"
-        />
+        <div class="mapping-control">
+          <div class="input-affix">
+            <input
+              :id="reviewId + index + '-vkey'"
+              v-model="candidate.profile.vkey"
+              class="input mono"
+              :type="isRevealed(index + '-vkey') ? 'text' : 'password'"
+              autocomplete="new-password"
+              :aria-invalid="
+                candidate.selected && !candidate.profile.vkey.trim()
+                  ? 'true'
+                  : 'false'
+              "
+              :disabled="!candidate.selected"
+            />
+            <button
+              class="affix btn btn-ghost btn-sm btn-icon"
+              type="button"
+              :disabled="disabled || !candidate.selected"
+              :aria-label="
+                isRevealed(index + '-vkey') ? '隐藏客户端密钥' : '显示客户端密钥'
+              "
+              @click="toggleReveal(index + '-vkey')"
+            >
+              <EyeOff v-if="isRevealed(index + '-vkey')" :size="14" />
+              <Eye v-else :size="14" />
+            </button>
+          </div>
+          <span
+            v-if="candidate.selected && !candidate.profile.vkey.trim()"
+            class="error-text"
+            role="alert"
+            >请填写客户端密钥</span
+          >
+        </div>
       </div>
       <div v-if="showSubprotocol(candidate.profile)" class="mapping-row">
         <code class="source-key">subprotocol</code><ArrowRight :size="14" />
@@ -103,15 +192,36 @@ const reviewId = useId();
       <div v-if="showAdmitKey(candidate.profile)" class="mapping-row">
         <code class="source-key">admit_key</code><ArrowRight :size="14" />
         <label :for="reviewId + index + '-admit'">准入密钥</label>
-        <input
-          :id="reviewId + index + '-admit'"
-          v-model="candidate.profile.admitKey"
-          class="input mono"
-          type="password"
-          autocomplete="new-password"
-          :disabled="!candidate.selected"
-        />
+        <div class="input-affix">
+          <input
+            :id="reviewId + index + '-admit'"
+            v-model="candidate.profile.admitKey"
+            class="input mono"
+            :type="isRevealed(index + '-admit') ? 'text' : 'password'"
+            autocomplete="new-password"
+            :disabled="!candidate.selected"
+          />
+          <button
+            class="affix btn btn-ghost btn-sm btn-icon"
+            type="button"
+            :disabled="disabled || !candidate.selected"
+            :aria-label="
+              isRevealed(index + '-admit') ? '隐藏准入密钥' : '显示准入密钥'
+            "
+            @click="toggleReveal(index + '-admit')"
+          >
+            <EyeOff v-if="isRevealed(index + '-admit')" :size="14" />
+            <Eye v-else :size="14" />
+          </button>
+        </div>
       </div>
+      <p
+        v-if="candidate.selected && isDuplicate(candidate)"
+        class="dup-hint"
+        role="status"
+      >
+        <TriangleAlert :size="13" /> 已有同名或同服务端档案，导入后将作为独立档案保存。
+      </p>
       <p
         v-if="
           candidate.profile.connType === 'auto' ||
@@ -131,13 +241,7 @@ const reviewId = useId();
           </div>
           <div>
             <dt>代理</dt>
-            <dd>
-              {{
-                candidate.profile.proxyUrl
-                  ? "已配置，保存后可在网络设置查看"
-                  : "未配置"
-              }}
-            </dd>
+            <dd>{{ redactedProxy(candidate.profile.proxyUrl) }}</dd>
           </div>
           <div>
             <dt>本机出口 IP</dt>
@@ -157,7 +261,7 @@ const reviewId = useId();
               {{
                 candidate.profile.ntpInterval == null
                   ? "默认"
-                  : candidate.profile.ntpInterval + " 秒"
+                  : candidate.profile.ntpInterval + " 分钟"
               }}
             </dd>
           </div>
@@ -219,6 +323,16 @@ const reviewId = useId();
 .review-heading h3 {
   font-size: 15px;
   font-weight: 650;
+  border-radius: 4px;
+}
+.review-heading h3:focus-visible {
+  outline-offset: 4px;
+}
+.mapping-control {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 .review-heading > span {
   display: flex;
@@ -234,6 +348,8 @@ const reviewId = useId();
   min-width: 0;
 }
 .review-profile legend {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   margin-bottom: 8px;
   padding: 0;
   font-size: 13px;
@@ -246,13 +362,14 @@ const reviewId = useId();
   cursor: pointer;
 }
 .candidate-selection input {
+  flex: none;
   accent-color: var(--accent);
   width: 16px;
   height: 16px;
 }
 .mapping-row {
   display: grid;
-  grid-template-columns: minmax(100px, 0.7fr) 16px 88px minmax(140px, 1fr);
+  grid-template-columns: clamp(100px, 20%, 150px) 16px 88px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
   padding: 9px 0;
@@ -274,6 +391,17 @@ const reviewId = useId();
 .mapping-row .select {
   min-height: 36px;
   font-size: 13px;
+}
+.dup-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12px;
 }
 .review-hint {
   color: var(--text-2);
@@ -300,13 +428,14 @@ const reviewId = useId();
 }
 .other-fields dd {
   margin: 3px 0 0;
+  overflow-wrap: anywhere;
 }
-.excluded {
-  opacity: 0.6;
+.excluded .mapping-row {
+  opacity: 0.65;
 }
 @media (max-width: 680px) {
   .mapping-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+    grid-template-columns: 72px minmax(0, 1fr);
     gap: 8px;
   }
   .source-key,
@@ -315,6 +444,12 @@ const reviewId = useId();
   }
   .other-fields dl {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 350px) {
+  .mapping-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
   }
 }
 </style>

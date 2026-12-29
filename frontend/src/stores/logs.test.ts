@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import type { LogEntry } from '@/lib/types'
+import { useAppStore } from './app'
 import { useLogsStore } from './logs'
 
 function entry(profileId: string, seq: number, text = 'line'): LogEntry {
@@ -44,5 +45,26 @@ describe('logs store', () => {
     ])
     expect(logs.alerts).toHaveLength(1)
     expect(logs.alerts[0].text).toBe('boom')
+  })
+
+  it('trims already-buffered entries immediately when maxLogLines decreases', () => {
+    const app = useAppStore()
+    const logs = useLogsStore()
+    app.settings.maxLogLines = 1000
+
+    const batch = Array.from({ length: 700 }, (_, i) => entry('p1', i + 1, `line-${i + 1}`))
+    logs.addPage({ profileId: 'p1', entries: batch, lastSeq: 700, truncated: false })
+    expect(logs.get('p1')).toHaveLength(700)
+
+    app.settings.maxLogLines = 500
+    const trimmed = logs.get('p1')
+    expect(trimmed).toHaveLength(500)
+    expect(trimmed[0].seq).toBe(201)
+    expect(trimmed[trimmed.length - 1].seq).toBe(700)
+
+    // Evicted sequence numbers are also removed from deduplication tracking.
+    logs.addPage({ profileId: 'p1', entries: [entry('p1', 1, 'replayed')], lastSeq: 1, truncated: false })
+    expect(logs.get('p1')).toHaveLength(500)
+    expect(logs.get('p1')[499].seq).toBe(1)
   })
 })

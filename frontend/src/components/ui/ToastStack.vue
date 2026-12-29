@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { CheckCircle2, Info, TriangleAlert, X, XCircle } from "lucide-vue-next";
 import { useAppStore } from "@/stores/app";
 
 const app = useAppStore();
+const visibleToasts = computed(() => app.toasts.slice(-4));
 
 const icons = {
   success: CheckCircle2,
@@ -13,13 +15,28 @@ const icons = {
 </script>
 
 <template>
-  <div class="toast-stack" aria-live="polite" aria-atomic="false">
+  <div class="toast-stack">
+    <button
+      v-if="app.toasts.length >= 3"
+      class="toast-clear"
+      type="button"
+      @click="app.clearToasts"
+    >
+      清空全部提示（{{ app.toasts.length }}）
+    </button>
     <TransitionGroup name="toast">
       <div
-        v-for="toast in app.toasts"
+        v-for="toast in visibleToasts"
         :key="toast.id"
         class="toast"
         :class="'toast-' + toast.level"
+        :role="toast.level === 'error' ? 'alert' : 'status'"
+        :aria-live="toast.level === 'error' ? 'assertive' : 'polite'"
+        aria-atomic="true"
+        @mouseenter="app.pauseToast(toast.id)"
+        @mouseleave="app.resumeToast(toast.id)"
+        @focusin="app.pauseToast(toast.id)"
+        @focusout="app.resumeToast(toast.id)"
       >
         <span class="toast-icon">
           <component :is="icons[toast.level]" :size="17" :stroke-width="1.9" />
@@ -44,22 +61,42 @@ const icons = {
 <style scoped>
 .toast-stack {
   position: fixed;
-  right: 22px;
-  bottom: 22px;
+  right: 20px;
+  bottom: 20px;
   z-index: 120;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 9px;
-  width: min(390px, calc(100vw - 44px));
+  width: min(390px, calc(100vw - 40px));
   pointer-events: none;
 }
 
+.toast-clear {
+  pointer-events: auto;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+
+.toast-clear:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
 .toast {
+  width: 100%;
   display: flex;
   align-items: flex-start;
   gap: 10px;
   padding: 11px 12px;
-  border: 1px solid var(--border-strong);
+  border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
@@ -75,7 +112,7 @@ const icons = {
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   flex: none;
   margin-top: 1px;
 }
@@ -124,13 +161,21 @@ const icons = {
 .toast-close {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   flex: none;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-4);
+  color: var(--text-3);
+}
+
+@media (max-width: 560px) {
+  .toast-stack {
+    bottom: 72px;
+    right: 12px;
+    width: calc(100vw - 24px);
+  }
 }
 
 .toast-close:hover {

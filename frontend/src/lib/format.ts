@@ -138,6 +138,31 @@ export function isAlertLevel(level: string): boolean {
   return levelRank(level) >= 3
 }
 
+export function isErrorLevel(level: string): boolean {
+  return levelRank(level) >= 4
+}
+
+export function errorRecoveryHint(message?: string): string {
+  const text = (message || '').toLowerCase()
+  if (!text) return ''
+  if (text.includes('timeout') || text.includes('deadline')) {
+    return '建议核对服务端地址、端口、防火墙与连接方式。'
+  }
+  if (text.includes('refused')) {
+    return '服务端拒绝连接，请确认 NPS 桥接端口已启动并放行。'
+  }
+  if (text.includes('vkey') || text.includes('verify') || text.includes('auth')) {
+    return '鉴权失败，请检查 vkey、准入密钥或服务端客户端状态。'
+  }
+  if (text.includes('tls') || text.includes('x509') || text.includes('certificate')) {
+    return 'TLS 握手异常；若使用自签证书，可在高级选项开启跳过 TLS 校验。'
+  }
+  if (text.includes('no such host') || text.includes('lookup')) {
+    return '域名解析失败，请检查服务端域名或网络 DNS 设置。'
+  }
+  return '点击查看错误日志，或在连接编辑页核对地址与协议配置。'
+}
+
 export function connTypeLabel(type?: string): string {
   if (!type) return 'TCP'
   return type.toUpperCase()

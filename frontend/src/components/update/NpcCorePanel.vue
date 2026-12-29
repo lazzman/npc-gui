@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import {
   ArrowUpRight,
   Check,
+  Copy,
   Download,
   FileSearch,
   FolderOpen,
@@ -15,11 +16,15 @@ import { useAppStore } from "@/stores/app";
 import { formatBytes, formatPercent } from "@/lib/format";
 import ProgressBar from "@/components/ui/ProgressBar.vue";
 
-const props = defineProps<{ mirror: string }>();
+const props = defineProps<{
+  mirror: string;
+  saveMirror?: (value: string) => Promise<boolean>;
+}>();
 const emit = defineEmits<{ "update:mirror": [value: string] }>();
 
 const app = useAppStore();
 const candidates = ref<BinaryInfo[]>([]);
+const shaCopied = ref(false);
 
 const binary = computed(() => app.binary);
 const progress = computed(() => app.binaryProgress);
@@ -40,7 +45,36 @@ async function choose(): Promise<void> {
   await app.pickNpcBinary();
 }
 
+async function persistMirrorIfChanged(): Promise<boolean> {
+  const nextMirror = props.mirror.trim();
+  const savedMirror = (app.settings.downloadMirror || "").trim();
+  if (nextMirror === savedMirror) return true;
+  if (props.saveMirror) {
+    return props.saveMirror(nextMirror);
+  }
+  const result = await app.patchSettings({ downloadMirror: nextMirror });
+  if (!result.ok) {
+    app.toast("error", "保存下载加速前缀失败", result.message);
+    return false;
+  }
+  return true;
+}
+
+async function copySha(sha: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(sha);
+    shaCopied.value = true;
+    app.toast("success", "SHA-256 校验值已复制");
+    window.setTimeout(() => {
+      shaCopied.value = false;
+    }, 2000);
+  } catch {
+    app.toast("warn", "无法访问剪贴板");
+  }
+}
+
 async function download(): Promise<void> {
+  if (!(await persistMirrorIfChanged())) return;
   await app.downloadNpc();
 }
 
@@ -97,12 +131,21 @@ function onMirrorInput(event: Event): void {
       <div class="binary-path mono ellipsis" :title="binary.path">
         {{ binary.path }}
       </div>
-      <div
-        v-if="binary.sha256"
-        class="binary-sha mono ellipsis"
-        :title="binary.sha256"
-      >
-        sha256 {{ binary.sha256 }}
+      <div v-if="binary.sha256" class="binary-sha">
+        <span class="mono" :title="binary.sha256"
+          >sha256 {{ binary.sha256.slice(0, 16) }}…</span
+        >
+        <button
+          class="sha-copy"
+          type="button"
+          aria-label="复制完整 SHA-256"
+          title="复制完整 SHA-256"
+          @click="copySha(binary.sha256)"
+        >
+          <Check v-if="shaCopied" :size="12" />
+          <Copy v-else :size="12" />
+          <span>{{ shaCopied ? "已复制" : "复制" }}</span>
+        </button>
       </div>
       <div class="binary-actions">
         <button
@@ -122,7 +165,7 @@ function onMirrorInput(event: Event): void {
           <FolderOpen :size="13" /> 选择文件
         </button>
         <button
-          class="btn btn-primary btn-sm"
+          class="btn btn-secondary btn-sm"
           type="button"
           :disabled="app.binaryDownloading"
           @click="download"
@@ -200,9 +243,11 @@ function onMirrorInput(event: Event): void {
         placeholder="可选，例如 https://ghfast.top/"
         spellcheck="false"
         @input="onMirrorInput"
+        @blur="persistMirrorIfChanged"
+        @keydown.enter="persistMirrorIfChanged"
       />
       <span class="hint"
-        >仅作用于 GitHub 下载链接；留空直连。修改后需保存设置。</span
+        >仅作用于 GitHub 下载链接；留空直连，失焦、回车或点击下载时自动保存。</span
       >
     </div>
 
@@ -248,30 +293,25 @@ function onMirrorInput(event: Event): void {
 .npc-mark {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--border);
-  border-radius: 11px;
+  width: 38px;
+  height: 38px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 .npc-mark.ready {
   color: var(--ok);
-  background: var(--ok-soft);
-  border-color: var(--ok-border);
+  background: var(--bg-soft);
+  border-color: var(--border-strong);
 }
 
 .binary-current {
-  margin-top: 15px;
-  padding: 13px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-soft);
-}
-
-[data-theme="light"] .binary-current {
-  background: var(--surface-2);
+  margin-top: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .binary-version {
@@ -288,9 +328,30 @@ function onMirrorInput(event: Event): void {
 }
 
 .binary-sha {
-  margin-top: 3px;
-  color: var(--text-4);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--text-3);
   font-size: 12px;
+}
+
+.sha-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.sha-copy:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .binary-actions {
@@ -305,10 +366,10 @@ function onMirrorInput(event: Event): void {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 15px;
-  padding: 13px;
-  border: 1px solid var(--warn-border);
-  border-radius: var(--radius-md);
+  margin: 16px -19px 0;
+  padding: 14px 19px;
+  border-top: 1px solid var(--warn-border);
+  border-bottom: 1px solid var(--warn-border);
   background: var(--warn-soft);
   color: var(--warn);
 }
@@ -329,10 +390,8 @@ function onMirrorInput(event: Event): void {
 
 .download-block {
   margin-top: 12px;
-  padding: 11px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  padding: 12px 0 0;
+  border-top: 1px solid var(--border-soft);
 }
 
 .download-row {
@@ -389,7 +448,7 @@ function onMirrorInput(event: Event): void {
   width: 100%;
   padding: 8px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   text-align: left;

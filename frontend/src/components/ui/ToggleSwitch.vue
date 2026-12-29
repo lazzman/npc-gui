@@ -4,8 +4,9 @@ const props = withDefaults(
     modelValue: boolean;
     disabled?: boolean;
     label?: string;
+    describedBy?: string;
   }>(),
-  { disabled: false, label: "" },
+  { disabled: false, label: "", describedBy: "" },
 );
 
 const emit = defineEmits<{ "update:modelValue": [value: boolean] }>();
@@ -14,13 +15,6 @@ function toggle(): void {
   if (props.disabled) return;
   emit("update:modelValue", !props.modelValue);
 }
-
-function onKey(event: KeyboardEvent): void {
-  if (event.key === " " || event.key === "Enter") {
-    event.preventDefault();
-    toggle();
-  }
-}
 </script>
 
 <template>
@@ -28,12 +22,12 @@ function onKey(event: KeyboardEvent): void {
     type="button"
     role="switch"
     class="switch"
-    :class="{ on: modelValue, disabled }"
+    :class="{ on: modelValue }"
     :aria-checked="modelValue"
     :aria-label="label || undefined"
+    :aria-describedby="describedBy || undefined"
     :disabled="disabled"
     @click="toggle"
-    @keydown="onKey"
   >
     <span class="switch-thumb" />
   </button>
@@ -42,13 +36,13 @@ function onKey(event: KeyboardEvent): void {
 <style scoped>
 .switch {
   position: relative;
-  width: 36px;
-  height: 21px;
+  width: 38px;
+  height: 22px;
   flex: none;
   padding: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--surface-3);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--surface-2);
   transition:
     background var(--speed) var(--ease),
     border-color var(--speed) var(--ease);
@@ -60,7 +54,7 @@ function onKey(event: KeyboardEvent): void {
   left: 2px;
   width: 15px;
   height: 15px;
-  border-radius: 50%;
+  border-radius: 2px;
   background: var(--text-3);
   transition:
     transform var(--speed) var(--ease),
@@ -68,16 +62,20 @@ function onKey(event: KeyboardEvent): void {
 }
 
 .switch.on {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
+  border-color: var(--accent-btn);
+  background: var(--accent-btn);
 }
 
 .switch.on .switch-thumb {
-  transform: translateX(15px);
-  background: var(--accent);
+  transform: translateX(16px);
+  background: var(--accent-on);
 }
 
-.switch.disabled {
+.switch:enabled:hover {
+  border-color: var(--accent);
+}
+
+.switch:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }

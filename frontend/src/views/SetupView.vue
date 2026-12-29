@@ -1,47 +1,56 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { useCommandPreview } from "@/composables/useCommandPreview";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import {
   ArrowRight,
   Check,
   CircleAlert,
   Download,
+  Eye,
+  EyeOff,
   FileSearch,
   FolderOpen,
   KeyRound,
   Radio,
   ScanLine,
   ShieldCheck,
-  Sparkles,
   TerminalSquare,
   Wifi,
+  X,
 } from "lucide-vue-next";
 import type { BinaryInfo, Profile } from "@/lib/types";
 import { emptyProfile } from "@/lib/types";
 import { backend, errorMessage } from "@/lib/backend";
-import {
-  applyCommandProfile as fillProfileFromCommand,
-  showAdmitKey,
-  showSubprotocol,
-} from "@/lib/command-import";
+import { activeState } from "@/lib/format";
+import { showAdmitKey, showSubprotocol } from "@/lib/command-import";
 import { useAppStore } from "@/stores/app";
 import { useProfilesStore } from "@/stores/profiles";
+import { useRuntimesStore } from "@/stores/runtimes";
 import BrandMark from "@/components/layout/BrandMark.vue";
 import FormField from "@/components/ui/FormField.vue";
 import ProgressBar from "@/components/ui/ProgressBar.vue";
-import CommandFill from "@/components/profiles/CommandFill.vue";
 import ImportReview from "@/components/profiles/ImportReview.vue";
 
 const emit = defineEmits<{ "skip-setup": [] }>();
 
 const app = useAppStore();
 const profiles = useProfilesStore();
+const runtimes = useRuntimesStore();
+const route = useRoute();
 const router = useRouter();
 
 const step = ref(1);
-const mode = ref<"manual" | "command">("manual");
+const mode = ref<"manual" | "command">("command");
 const draft = ref<Profile>(emptyProfile());
+const revealVkey = ref(false);
+const revealAdmit = ref(false);
+const modKey = computed(() =>
+  app.appInfo?.os === "darwin" ||
+  (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform))
+    ? "⌘"
+    : "Ctrl+",
+);
 const candidates = ref<BinaryInfo[]>([]);
 const saving = ref(false);
 const busy = computed(() => saving.value || profiles.importCommitInFlight);
@@ -50,6 +59,10 @@ const {
   preview,
   parsing,
   showSource,
+  sourceInput,
+  sourceToggle,
+  focusSource,
+  toggleSource,
   chosen,
   canParse,
   canCommit,
@@ -57,6 +70,8 @@ const {
 } = useCommandPreview(() => busy.value);
 const createdId = ref("");
 const startNow = ref(true);
+const switchingBinary = ref(false);
+const isRerun = computed(() => route.query.rerun === "1");
 const errors = ref<Record<string, string>>({});
 const binaryReady = computed(() => Boolean(app.binary?.path));
 const existingProfiles = computed(() => profiles.items.length);
@@ -66,7 +81,19 @@ const createdProfile = computed(
     profiles.items[0] ||
     null,
 );
+const createdAlreadyActive = computed(() =>
+  Boolean(
+    createdProfile.value &&
+      activeState(runtimes.get(createdProfile.value.id).state),
+  ),
+);
 const progress = computed(() => app.binaryProgress);
+
+async function openCommand(): Promise<void> {
+  mode.value = "command";
+  await nextTick();
+  focusSource();
+}
 
 const stepLabel = computed(() => {
   if (step.value === 1) return "准备 npc";
@@ -75,11 +102,17 @@ const stepLabel = computed(() => {
 });
 
 onMounted(() => {
-  if (app.binary?.path) {
+  if (app.binary?.path && existingProfiles.value > 0 && !isRerun.value) {
+    void router.replace("/");
+    return;
+  }
+  if (isRerun.value) {
+    step.value = 1;
+    createdId.value = profiles.items[0]?.id || "";
+  } else if (app.binary?.path) {
     step.value = existingProfiles.value ? 3 : 2;
     createdId.value = profiles.items[0]?.id || "";
   }
-  if (!draft.value.name) draft.value.name = "我的第一台服务器";
 });
 
 async function detect(): Promise<void> {
@@ -89,14 +122,18 @@ async function detect(): Promise<void> {
 }
 
 async function pick(): Promise<void> {
-  await app.pickNpcBinary();
-  if (binaryReady.value) step.value = existingProfiles.value ? 3 : 2;
+  const ok = await app.pickNpcBinary();
+  if (ok && binaryReady.value) {
+    switchingBinary.value = false;
+    step.value = existingProfiles.value && !isRerun.value ? 3 : 2;
+  }
 }
 
 async function download(): Promise<void> {
   const ok = await app.downloadNpc();
   if (ok) {
-    step.value = existingProfiles.value ? 3 : 2;
+    switchingBinary.value = false;
+    step.value = existingProfiles.value && !isRerun.value ? 3 : 2;
     app.toast("success", "npc 已就绪", app.binary?.version);
   }
 }
@@ -104,7 +141,8 @@ async function download(): Promise<void> {
 async function selectCandidate(item: BinaryInfo): Promise<void> {
   const ok = await app.setNpcBinary(item.path);
   if (ok) {
-    step.value = existingProfiles.value ? 3 : 2;
+    switchingBinary.value = false;
+    step.value = existingProfiles.value && !isRerun.value ? 3 : 2;
   }
 }
 
@@ -113,21 +151,24 @@ function nextFromBinary(): void {
     app.toast("warn", "请先准备 npc");
     return;
   }
-  step.value = existingProfiles.value ? 3 : 2;
+  step.value = existingProfiles.value && !isRerun.value ? 3 : 2;
   createdId.value = profiles.items[0]?.id || createdId.value;
-}
-
-function applySetupCommand(p: Profile): void {
-  fillProfileFromCommand(draft.value, p);
-  errors.value = {};
 }
 
 async function saveManual(): Promise<void> {
   errors.value = {};
   if (!draft.value.name.trim()) errors.value.name = "请填写名称";
   if (!draft.value.server.trim()) errors.value.server = "请填写服务端地址";
+  else if (draft.value.server.includes(","))
+    errors.value.server = "一个档案只能填写一个服务端";
   if (!draft.value.vkey.trim()) errors.value.vkey = "请填写 vkey";
-  if (Object.keys(errors.value).length) return;
+  if (Object.keys(errors.value).length) {
+    await nextTick();
+    document
+      .querySelector<HTMLElement>('.manual-panel [aria-invalid="true"]')
+      ?.focus();
+    return;
+  }
   if (!binaryReady.value) {
     app.toast("warn", "请先准备 npc 二进制");
     step.value = 1;
@@ -179,7 +220,7 @@ async function importCommand(): Promise<void> {
 
 async function finish(): Promise<void> {
   app.setupSkipped = true;
-  if (startNow.value && createdProfile.value) {
+  if (startNow.value && createdProfile.value && !createdAlreadyActive.value) {
     try {
       const result = await backend.startProfile(createdProfile.value.id);
       if (!result.ok) app.toast("warn", "连接未能启动", result.message);
@@ -192,10 +233,7 @@ async function finish(): Promise<void> {
 
 async function changeTheme(event: Event): Promise<void> {
   const control = event.target as HTMLSelectElement;
-  const result = await app.saveSettings({
-    ...app.settings,
-    theme: control.value,
-  });
+  const result = await app.patchSettings({ theme: control.value });
   if (!result.ok) {
     control.value = app.settings.theme;
     app.toast("error", "外观保存失败", result.message);
@@ -214,7 +252,7 @@ function skip(): void {
     <section class="setup-visual">
       <div class="visual-top">
         <BrandMark :size="42" />
-        <span class="visual-brand">NPC 客户端</span>
+        <span class="visual-brand">NPC GUI</span>
         <label class="setup-theme" for="setup-theme"
           ><span>外观</span
           ><select
@@ -252,41 +290,62 @@ function skip(): void {
           <div class="visual-point">
             <span class="point-icon"><ShieldCheck :size="16" /></span>
             <div>
-              <strong>密钥不进 argv</strong
-              ><small>配置模式启动，vkey 只落在本地文件</small>
+              <strong>密钥不进命令行</strong
+              ><small>通过本地配置文件启动，密钥不暴露在进程参数中</small>
             </div>
           </div>
         </div>
       </div>
 
       <div class="visual-foot mono">
-        <span>本机客户端</span>
+        <span>NPC GUI</span>
         <span>v{{ app.version }}</span>
       </div>
     </section>
 
-    <section class="setup-panel">
+    <main class="setup-panel">
       <div class="setup-card">
-        <button class="skip-link" type="button" :disabled="busy" @click="skip">
-          稍后设置
-        </button>
-
-        <div class="stepper">
-          <div
-            v-for="n in 3"
-            :key="n"
-            class="step"
-            :class="{ active: step === n, done: step > n }"
-          >
-            <span class="step-dot">
-              <Check v-if="step > n" :size="11" />
-              <span v-else>{{ n }}</span>
-            </span>
-            <span class="step-text">
-              {{ n === 1 ? "准备 npc" : n === 2 ? "添加连接" : "完成" }}
-            </span>
-            <span v-if="n < 3" class="step-line" />
+        <div class="setup-top-row">
+          <div class="stepper">
+            <div
+              v-for="n in 3"
+              :key="n"
+              class="step"
+              :aria-current="step === n ? 'step' : undefined"
+              :class="{ active: step === n, done: step > n }"
+            >
+              <button
+                v-if="step > n"
+                class="step-jump"
+                type="button"
+                :disabled="busy"
+                @click="step = n"
+              >
+                <span class="step-dot"><Check :size="11" /></span>
+                <span class="step-text">
+                  {{ n === 1 ? "准备 npc" : n === 2 ? "添加连接" : "完成" }}
+                </span>
+              </button>
+              <template v-else>
+                <span class="step-dot">
+                  <span>{{ n }}</span>
+                </span>
+                <span class="step-text">
+                  {{ n === 1 ? "准备 npc" : n === 2 ? "添加连接" : "完成" }}
+                </span>
+              </template>
+              <span v-if="n < 3" class="step-line" />
+            </div>
           </div>
+          <button
+            v-if="step < 3"
+            class="skip-link"
+            type="button"
+            :disabled="busy"
+            @click="skip"
+          >
+            跳过引导
+          </button>
         </div>
 
         <div v-if="step === 1" class="step-panel">
@@ -305,6 +364,13 @@ function skip(): void {
               <span class="mono ellipsis">{{ app.binary?.path }}</span>
             </div>
             <button
+              class="btn btn-ghost btn-sm"
+              type="button"
+              @click="switchingBinary = !switchingBinary"
+            >
+              {{ switchingBinary ? "收起" : "更换 npc" }}
+            </button>
+            <button
               class="btn btn-primary btn-sm"
               type="button"
               @click="nextFromBinary"
@@ -313,7 +379,7 @@ function skip(): void {
             </button>
           </div>
 
-          <template v-else>
+          <template v-if="!binaryReady || switchingBinary">
             <div class="binary-options">
               <button
                 class="binary-option primary"
@@ -365,6 +431,15 @@ function skip(): void {
                 >
               </div>
               <ProgressBar :value="progress?.percent || 0" />
+              <div class="download-foot">
+                <button
+                  class="btn btn-ghost btn-sm"
+                  type="button"
+                  @click="app.cancelNpcDownload"
+                >
+                  <X :size="12" /> 取消下载
+                </button>
+              </div>
             </div>
 
             <div v-if="candidates.length" class="detected">
@@ -404,26 +479,27 @@ function skip(): void {
           <div class="mode-tabs">
             <button
               class="mode-tab"
+              :class="{ active: mode === 'command' }"
+              :aria-pressed="mode === 'command'"
+              :disabled="busy"
+              type="button"
+              @click="openCommand"
+            >
+              <ScanLine :size="14" /> 粘贴命令
+            </button>
+            <button
+              class="mode-tab"
               :class="{ active: mode === 'manual' }"
+              :aria-pressed="mode === 'manual'"
               :disabled="busy"
               type="button"
               @click="mode = 'manual'"
             >
               <Wifi :size="14" /> 手动填写
             </button>
-            <button
-              class="mode-tab"
-              :class="{ active: mode === 'command' }"
-              :disabled="busy"
-              type="button"
-              @click="mode = 'command'"
-            >
-              <ScanLine :size="14" /> 粘贴命令
-            </button>
           </div>
 
           <div v-if="mode === 'manual'" class="manual-panel">
-            <CommandFill @parsed="applySetupCommand" />
             <div class="form-grid">
               <FormField
                 label="档案名称"
@@ -434,6 +510,8 @@ function skip(): void {
                   id="setup-name"
                   v-model="draft.name"
                   class="input"
+                  :aria-invalid="errors.name ? 'true' : 'false'"
+                  :aria-describedby="errors.name ? 'setup-name-error' : undefined"
                   placeholder="例如：公司跳板"
                   maxlength="64"
                 />
@@ -443,7 +521,13 @@ function skip(): void {
                 :error="errors.connType"
                 html-for="setup-type"
               >
-                <select id="setup-type" v-model="draft.connType" class="select">
+                <select
+                  id="setup-type"
+                  v-model="draft.connType"
+                  class="select"
+                  :aria-invalid="errors.connType ? 'true' : 'false'"
+                  :aria-describedby="errors.connType ? 'setup-type-error' : undefined"
+                >
                   <option value="auto">自动协商（auto）</option>
                   <option value="tcp">TCP</option>
                   <option value="tls">TLS</option>
@@ -465,6 +549,8 @@ function skip(): void {
                   id="setup-server"
                   v-model="draft.server"
                   class="input mono"
+                  :aria-invalid="errors.server ? 'true' : 'false'"
+                  :aria-describedby="errors.server ? 'setup-server-error' : undefined"
                   placeholder="nps.example.com:8024"
                   spellcheck="false"
                 />
@@ -482,15 +568,27 @@ function skip(): void {
                     id="setup-vkey"
                     v-model="draft.vkey"
                     class="input mono"
-                    type="password"
+                    :type="revealVkey ? 'text' : 'password'"
+                    :aria-invalid="errors.vkey ? 'true' : 'false'"
+                    :aria-describedby="errors.vkey ? 'setup-vkey-error' : 'setup-vkey-hint'"
                     placeholder="客户端密钥"
                     spellcheck="false"
                     autocomplete="off"
                   />
+                  <button
+                    class="affix btn btn-ghost btn-sm btn-icon"
+                    type="button"
+                    :aria-label="revealVkey ? '隐藏 vkey' : '显示 vkey'"
+                    @click="revealVkey = !revealVkey"
+                  >
+                    <EyeOff v-if="revealVkey" :size="15" />
+                    <Eye v-else :size="15" />
+                  </button>
                 </div>
               </FormField>
               <FormField
                 v-if="showSubprotocol(draft)"
+                class="span-2"
                 label="WebSocket 子协议"
                 optional
                 html-for="setup-subprotocol"
@@ -511,40 +609,63 @@ function skip(): void {
                 html-for="setup-admit-key"
                 hint="保存在本机配置中，配置预览默认隐藏。"
               >
-                <input
-                  id="setup-admit-key"
-                  v-model="draft.admitKey"
-                  class="input mono"
-                  type="password"
-                  autocomplete="new-password"
-                  spellcheck="false"
-                />
+                <div class="input-affix">
+                  <input
+                    id="setup-admit-key"
+                    v-model="draft.admitKey"
+                    class="input mono"
+                    :type="revealAdmit ? 'text' : 'password'"
+                    placeholder="可选，从 launch 链接或服务端获取"
+                    aria-describedby="setup-admit-key-hint"
+                    autocomplete="new-password"
+                    spellcheck="false"
+                  />
+                  <button
+                    class="affix btn btn-ghost btn-sm btn-icon"
+                    type="button"
+                    :aria-label="revealAdmit ? '隐藏准入密钥' : '显示准入密钥'"
+                    @click="revealAdmit = !revealAdmit"
+                  >
+                    <EyeOff v-if="revealAdmit" :size="15" />
+                    <Eye v-else :size="15" />
+                  </button>
+                </div>
               </FormField>
             </div>
           </div>
 
           <div v-else class="command-panel">
             <button
-              v-if="!showSource"
-              class="btn btn-ghost btn-sm"
+              v-if="preview?.candidates.length"
+              ref="sourceToggle"
+              class="btn btn-secondary btn-sm source-toggle"
               type="button"
               :disabled="busy"
-              @click="showSource = true"
+              :aria-expanded="showSource"
+              @click="toggleSource"
             >
-              编辑原命令（含密钥）
+              {{ showSource ? "收起原命令" : "编辑原命令（含密钥）" }}
             </button>
-            <template v-else>
+            <template v-if="showSource">
               <label class="label" for="setup-command">NPS 启动命令</label>
               <textarea
                 id="setup-command"
+                ref="sourceInput"
                 v-model="command"
+                autocomplete="off"
+                :aria-invalid="Boolean(preview?.errors.length)"
+                @keydown.ctrl.enter.prevent="parseCommand"
+                @keydown.meta.enter.prevent="parseCommand"
                 :disabled="busy"
                 class="textarea mono"
                 rows="4"
                 spellcheck="false"
                 placeholder='例如：./npc -launch="npc://vkey@nps.example.test:8024/ws?type=auto&subprotocol=binary&admit_key=…"'
               />
-              <div class="row">
+              <span class="command-safety">
+                <ShieldCheck :size="14" /> 只解析配置，不执行命令（按 {{ modKey }}Enter 快速解析）
+              </span>
+              <div v-if="preview?.candidates.length" class="reparse-row">
                 <button
                   class="btn btn-secondary btn-sm"
                   type="button"
@@ -552,15 +673,23 @@ function skip(): void {
                   @click="parseCommand"
                 >
                   <span v-if="parsing" class="spinner" />
-                  <Sparkles v-else :size="13" />
-                  {{ parsing ? "正在解析…" : "解析命令" }}
+                  <ScanLine v-else :size="14" />
+                  {{ parsing ? "正在解析…" : "重新解析" }}
                 </button>
               </div>
+              <details class="supported-formats">
+                <summary>支持哪些命令？</summary>
+                <p>
+                  支持 Windows / macOS / Linux 的 npc 启动命令、Docker 包装命令、旧版
+                  -server / -vkey 参数及新版 -launch npc:// 链接。多服务端旧命令会拆成独立档案；不会运行
+                  Docker，也不会读取远程配置。
+                </p>
+              </details>
             </template>
             <span v-if="preview?.candidates.length" class="hint"
               >{{ chosen.length }} 个待导入连接</span
             >
-            <div v-if="preview?.errors?.length" class="error-box">
+            <div v-if="preview?.errors?.length" class="error-box" role="alert">
               <CircleAlert :size="14" />
               <span>{{ preview.errors[0] }}</span>
             </div>
@@ -595,6 +724,17 @@ function skip(): void {
               <ArrowRight v-if="!saving" :size="14" />
             </button>
             <button
+              v-else-if="!preview?.candidates.length"
+              class="btn btn-primary"
+              type="button"
+              :disabled="!canParse"
+              @click="parseCommand"
+            >
+              <span v-if="parsing" class="spinner" />
+              <ScanLine v-else :size="14" />
+              {{ parsing ? "正在解析…" : "解析命令" }}
+            </button>
+            <button
               v-else
               class="btn btn-primary"
               type="button"
@@ -602,7 +742,7 @@ function skip(): void {
               @click="importCommand"
             >
               <span v-if="saving" class="spinner" />
-              {{ saving ? "正在导入…" : "导入并继续" }}
+              {{ saving ? "正在导入…" : "导入 " + chosen.length + " 个连接" }}
               <ArrowRight v-if="!saving" :size="14" />
             </button>
           </div>
@@ -632,7 +772,14 @@ function skip(): void {
             </div>
           </div>
 
-          <label class="start-option">
+          <div v-if="createdAlreadyActive" class="start-option is-running">
+            <span class="start-copy">
+              <strong>该连接已在运行中</strong>
+              <small>进入总览后可直接查看实时状态和日志</small>
+            </span>
+            <span class="badge badge-ok">在线</span>
+          </div>
+          <label v-else class="start-option">
             <span class="start-copy">
               <strong>完成后立即启动</strong>
               <small>应用会打开总览并启动这个连接</small>
@@ -655,20 +802,18 @@ function skip(): void {
         </div>
 
         <div class="setup-foot">
-          <span>{{ stepLabel }}</span>
-          <button class="text-link" type="button" @click="skip">
-            跳过引导
-          </button>
+          <span>步骤 {{ step }} / 3 · {{ stepLabel }}</span>
         </div>
       </div>
-    </section>
+    </main>
   </div>
 </template>
 
 <style scoped>
 .setup {
-  min-height: 100vh;
+  height: 100vh;
   display: grid;
+  grid-auto-rows: minmax(min-content, auto);
   grid-template-columns: minmax(380px, 1.02fr) minmax(520px, 0.98fr);
   background: var(--bg);
   overflow: auto;
@@ -678,12 +823,11 @@ function skip(): void {
   position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
-  padding: 46px 54px 34px;
+  padding: 46px 52px 34px;
   overflow: hidden;
-  border-right: 1px solid var(--border-soft);
-  background: var(--rail);
-  color: var(--text);
+  border-right: 2px solid var(--obi-border);
+  background: var(--obi-bg);
+  color: var(--obi-text);
 }
 
 .visual-grid {
@@ -702,19 +846,25 @@ function skip(): void {
   align-items: center;
   gap: 8px;
   margin-left: auto;
-  color: var(--text-2);
+  color: var(--obi-text-muted);
   font-size: 12px;
+  font-weight: 600;
 }
 .setup-theme .select {
-  width: 132px;
-  min-height: 36px;
+  width: 128px;
+  min-height: 34px;
   font-size: 12px;
+  background-color: #171614;
+  border-color: rgb(253 250 244 / 28%);
+  color: #fdfaf4;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%23fdfaf4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 .visual-brand {
-  font-size: 14px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
 .visual-copy {
@@ -725,55 +875,62 @@ function skip(): void {
 }
 
 .visual-copy h1 {
-  margin-top: 13px;
-  font-size: clamp(38px, 4.4vw, 62px);
+  margin-top: 12px;
+  font-family: var(--font-display);
+  font-size: clamp(38px, 4.4vw, 60px);
   line-height: 1.04;
-  letter-spacing: -0.055em;
-  font-weight: 760;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  color: #fdfaf4;
 }
 
 .visual-copy h1 span {
-  color: var(--accent);
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 10px 6px;
+  background: #171614;
+  color: #f0b132;
 }
 
 .visual-points {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: 32px;
+  gap: 14px;
+  margin-top: 34px;
 }
 
 .visual-point {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
 }
 
 .point-icon {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   flex: none;
-  border: 1px solid var(--accent-border);
-  border-radius: 7px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  border: 1.5px solid #171614;
+  border-radius: var(--radius-sm);
+  background: #171614;
+  color: #f0b132;
 }
 
 .visual-point div {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .visual-point strong {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fdfaf4;
 }
 
 .visual-point small {
-  color: var(--text-2);
+  color: var(--obi-text-muted);
   font-size: 12px;
 }
 
@@ -781,14 +938,16 @@ function skip(): void {
   position: relative;
   display: flex;
   justify-content: space-between;
-  color: var(--text-3);
+  color: var(--obi-text-muted);
   font-size: 12px;
+  font-weight: 600;
   padding-top: 16px;
-  border-top: 1px solid var(--border);
+  border-top: 1.5px solid rgb(23 22 20 / 35%);
 }
 
 .setup-panel {
   display: flex;
+  min-width: 0;
   align-items: center;
   justify-content: center;
   padding: 42px 40px;
@@ -800,17 +959,26 @@ function skip(): void {
   width: min(520px, 100%);
 }
 
+.setup-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
 .skip-link {
-  position: absolute;
-  right: 0;
-  top: -30px;
+  flex: none;
+  padding: 4px 8px;
   border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-3);
   font-size: 12px;
 }
 
 .skip-link:hover {
+  background: var(--surface-2);
   color: var(--text);
 }
 
@@ -818,7 +986,26 @@ function skip(): void {
   display: flex;
   align-items: center;
   gap: 0;
-  margin-bottom: 32px;
+  min-width: 0;
+}
+
+.step-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.step-jump:hover {
+  text-decoration: underline;
+}
+
+.step:not(:last-child) {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .step {
@@ -840,10 +1027,11 @@ function skip(): void {
 
 .step-dot {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 1px solid var(--border);
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--control-border);
   border-radius: 50%;
   background: var(--surface-2);
   font-size: 12px;
@@ -862,10 +1050,11 @@ function skip(): void {
 }
 
 .step-line {
+  min-width: 0;
   width: 38px;
-  height: 1px;
+  height: 1.5px;
   margin: 0 9px;
-  background: var(--border);
+  background: var(--control-border);
 }
 
 .step-panel {
@@ -889,13 +1078,14 @@ function skip(): void {
 .step-head p {
   margin-top: 7px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 13.5px;
   line-height: 1.65;
 }
 
 .binary-ready {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 12px;
   border: 1px solid var(--ok);
@@ -938,6 +1128,7 @@ function skip(): void {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: 10px;
 }
 
 .binary-option {
@@ -972,8 +1163,8 @@ function skip(): void {
   width: 36px;
   height: 36px;
   flex: none;
-  border-radius: 9px;
-  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
   background: var(--bg-soft);
   color: var(--accent);
 }
@@ -987,7 +1178,7 @@ function skip(): void {
 }
 
 .option-copy strong {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 
@@ -1012,6 +1203,12 @@ function skip(): void {
   font-size: 12px;
 }
 
+.download-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
 .detected {
   display: flex;
   flex-direction: column;
@@ -1025,7 +1222,7 @@ function skip(): void {
   gap: 8px;
   padding: 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg-soft);
   color: var(--text);
   text-align: left;
@@ -1039,6 +1236,7 @@ function skip(): void {
 
 .step-tip {
   display: flex;
+  align-items: flex-start;
   gap: 7px;
   margin-top: 17px;
   color: var(--text-3);
@@ -1046,11 +1244,21 @@ function skip(): void {
   line-height: 1.5;
 }
 
+.step-tip svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.reparse-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .mode-tabs {
   display: flex;
   gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--border);
+  padding: 2px;
+  border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--bg-soft);
   margin-bottom: 16px;
@@ -1064,17 +1272,17 @@ function skip(): void {
   flex: 1;
   min-height: 32px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 2px;
   background: transparent;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 700;
 }
 
 .mode-tab.active {
-  color: var(--text);
-  background: var(--surface-3);
-  border-color: var(--border);
+  color: var(--ink-on);
+  background: var(--ink);
+  border-color: var(--ink);
 }
 
 .manual-panel {
@@ -1115,13 +1323,41 @@ function skip(): void {
   min-height: 108px;
 }
 
+.command-panel > .source-toggle {
+  align-self: flex-start;
+}
+
+.command-safety {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.supported-formats {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.supported-formats summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.supported-formats p {
+  padding-top: 6px;
+  line-height: 1.65;
+}
+
 .error-box,
 .warn-box {
   display: flex;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 7px;
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
 }
 
@@ -1135,42 +1371,9 @@ function skip(): void {
   background: var(--warn-soft);
 }
 
-.parsed-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 5px;
-}
-
-.parsed-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-soft);
-}
-
-.parsed-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.parsed-main strong {
-  font-size: 12px;
-}
-
-.parsed-main small {
-  color: var(--text-3);
-  font-size: 12px;
-}
-
 .step-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
@@ -1254,7 +1457,7 @@ function skip(): void {
 }
 
 .start-copy strong {
-  font-size: 12px;
+  font-size: 13.5px;
 }
 
 .start-copy small {
@@ -1308,34 +1511,79 @@ function skip(): void {
 
 @media (max-width: 1040px) {
   .setup {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow-y: auto;
   }
 
   .setup-visual {
-    min-height: 320px;
-    padding: 30px;
+    flex: none;
+    overflow: visible;
+    padding: 20px 22px;
     border-right: 0;
     border-bottom: 1px solid var(--border-soft);
   }
 
   .visual-copy {
-    margin: 36px 0 0;
+    margin: 14px 0 12px;
   }
 
   .visual-copy h1 {
-    font-size: 40px;
+    margin-top: 0;
+    font-size: clamp(26px, 5vw, 34px);
+    line-height: 1.14;
   }
 
-  .visual-points {
+  .visual-points,
+  .visual-foot {
     display: none;
   }
 
   .setup-panel {
-    padding: 30px 22px 50px;
+    flex: 1 0 auto;
+    align-items: flex-start;
+    padding: 28px 20px 32px;
+  }
+}
+
+@media (max-width: 520px) {
+  .setup-visual {
+    padding: 16px;
   }
 
-  .skip-link {
-    top: -12px;
+  .visual-copy h1 {
+    font-size: 32px;
+    margin-top: 0;
+  }
+
+  .visual-foot {
+    padding-top: 10px;
+  }
+
+  .setup-theme .select {
+    width: 106px;
+  }
+
+  .setup-panel {
+    padding-inline: 16px;
+  }
+
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form-grid .span-2 {
+    grid-column: auto;
+  }
+
+  .step-line {
+    margin-inline: 4px;
+  }
+
+  .step-actions .btn {
+    padding-inline: 9px;
+    font-size: 13px;
   }
 }
 </style>

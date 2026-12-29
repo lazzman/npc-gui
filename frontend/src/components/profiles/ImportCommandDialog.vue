@@ -15,11 +15,20 @@ const app = useAppStore();
 const profiles = useProfilesStore();
 const committing = ref(false);
 const busy = computed(() => committing.value || profiles.importCommitInFlight);
+const modKey = computed(() =>
+  app.appInfo?.os === "darwin" ||
+  (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform))
+    ? "⌘"
+    : "Ctrl+",
+);
 const {
   raw,
   preview,
   parsing,
   showSource,
+  sourceInput,
+  sourceToggle,
+  toggleSource,
   chosen,
   canParse,
   canCommit,
@@ -75,24 +84,35 @@ async function commit(): Promise<void> {
   >
     <div class="import-dialog">
       <button
-        v-if="!showSource"
-        class="btn btn-ghost btn-sm"
+        v-if="preview?.candidates.length"
+        ref="sourceToggle"
+        class="btn btn-secondary btn-sm source-toggle"
         type="button"
         :disabled="busy"
-        @click="showSource = true"
+        :aria-expanded="showSource"
+        @click="toggleSource"
       >
-        编辑原命令（含密钥）
+        {{ showSource ? "收起原命令" : "编辑原命令（含密钥）" }}
       </button>
-      <template v-else>
+      <p v-if="showSource && preview?.candidates.length" class="hint">
+        修改原命令文本会重新解析，覆盖下方核对区的编辑。
+      </p>
+      <template v-if="showSource">
         <div class="field">
           <label class="label" for="import-command">启动命令</label>
           <textarea
             id="import-command"
+            ref="sourceInput"
             v-model="raw"
             class="textarea mono"
             rows="4"
             spellcheck="false"
+            autofocus
+            autocomplete="off"
+            :aria-invalid="Boolean(preview?.errors.length)"
             :disabled="busy"
+            @keydown.ctrl.enter.prevent="parse"
+            @keydown.meta.enter.prevent="parse"
             placeholder='例如：./npc -launch="npc://vkey@nps.example.test:8024/ws?type=auto&subprotocol=binary&admit_key=…"'
           />
           <p class="hint">
@@ -100,24 +120,23 @@ async function commit(): Promise<void> {
             包装。只解析文本，不执行命令或启动容器。
           </p>
         </div>
-
-        <div class="import-actions">
+        <div v-if="preview?.candidates.length" class="reparse-row">
           <button
-            class="btn btn-secondary"
+            class="btn btn-secondary btn-sm"
             type="button"
             :disabled="!canParse"
             @click="parse"
           >
             <span v-if="parsing" class="spinner" />
             <ScanLine v-else :size="14" />
-            {{ parsing ? "正在解析…" : "解析命令" }}
+            {{ parsing ? "正在解析…" : "重新解析" }}
           </button>
         </div>
       </template>
       <span v-if="preview?.candidates.length" class="subtle small"
         >识别到 {{ preview.candidates.length }} 个连接</span
       >
-      <div v-if="preview?.errors?.length" class="notice notice-error">
+      <div v-if="preview?.errors?.length" class="notice notice-error" role="alert">
         <CircleAlert :size="15" />
         <div>
           <p v-for="error in preview.errors" :key="error">{{ error }}</p>
@@ -139,16 +158,6 @@ async function commit(): Promise<void> {
         :disabled="busy"
       />
 
-      <div
-        v-if="
-          preview &&
-          !(preview.candidates?.length ?? 0) &&
-          !preview.errors?.length
-        "
-        class="empty"
-      >
-        <p>没有识别到连接，请检查命令格式。</p>
-      </div>
     </div>
 
     <template #footer>
@@ -160,7 +169,21 @@ async function commit(): Promise<void> {
       >
         取消
       </button>
+      <div v-if="!preview?.candidates.length" class="import-actions">
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="!canParse"
+          @click="parse"
+        >
+          <span v-if="parsing" class="spinner" />
+          <ScanLine v-else :size="14" />
+          {{ parsing ? "正在解析…" : "解析命令" }}
+          <kbd v-if="!parsing" class="kbd-tip">{{ modKey }}↵</kbd>
+        </button>
+      </div>
       <button
+        v-else
         class="btn btn-primary"
         type="button"
         :disabled="!canCommit"
@@ -180,11 +203,13 @@ async function commit(): Promise<void> {
   gap: 15px;
 }
 
-.import-actions {
+.import-dialog > .source-toggle {
+  align-self: flex-start;
+}
+
+.reparse-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-end;
 }
 
 .notice {
@@ -199,6 +224,7 @@ async function commit(): Promise<void> {
 
 .notice p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .notice-error {
@@ -213,61 +239,10 @@ async function commit(): Promise<void> {
   background: var(--warn-soft);
 }
 
-.candidate-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 280px;
-  overflow: auto;
+.kbd-tip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.78;
 }
 
-.candidate {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 11px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-soft);
-  color: var(--text);
-  text-align: left;
-  transition:
-    border-color var(--speed) var(--ease),
-    opacity var(--speed) var(--ease);
-}
-
-.candidate:hover {
-  border-color: var(--border-strong);
-}
-
-.candidate.muted {
-  opacity: 0.5;
-}
-
-.check {
-  display: grid;
-  place-items: center;
-  color: var(--accent);
-  flex: none;
-}
-
-.candidate-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.candidate-main strong {
-  font-size: 12.5px;
-}
-
-.candidate-main .mono {
-  color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 </style>

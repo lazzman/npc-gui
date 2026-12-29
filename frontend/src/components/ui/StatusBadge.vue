@@ -6,10 +6,11 @@ import type { RunState } from "@/lib/types";
 const props = withDefaults(
   defineProps<{
     state?: RunState;
+    label?: string;
     showDot?: boolean;
     compact?: boolean;
   }>(),
-  { state: "stopped", showDot: true, compact: false },
+  { state: "stopped", label: "", showDot: true, compact: false },
 );
 
 const tone = computed(() => {
@@ -50,7 +51,7 @@ const dotClass = computed(() => {
 <template>
   <span class="status" :class="['status-' + tone, { compact }]">
     <span v-if="showDot" class="dot" :class="dotClass" />
-    <span>{{ stateLabel(state) }}</span>
+    <span>{{ label || stateLabel(state) }}</span>
   </span>
 </template>
 
@@ -59,26 +60,27 @@ const dotClass = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
+  height: 24px;
   padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text-2);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 800;
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
 .status.compact {
-  height: 20px;
+  height: 22px;
   padding: 0 7px;
   font-size: 12px;
 }
 
 .status-ok {
   color: var(--ok);
-  border-color: var(--ok-border);
+  border-color: var(--ok);
   background: var(--ok-soft);
 }
 
@@ -90,7 +92,7 @@ const dotClass = computed(() => {
 
 .status-error {
   color: var(--error);
-  border-color: var(--error-border);
+  border-color: var(--error);
   background: var(--error-soft);
 }
 
@@ -102,6 +104,8 @@ const dotClass = computed(() => {
 
 .status-muted {
   color: var(--text-3);
+  border-color: var(--border);
+  background: var(--surface-2);
 }
 
 .status :deep(.dot) {

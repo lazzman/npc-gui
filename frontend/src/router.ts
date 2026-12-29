@@ -25,8 +25,8 @@ const router = createRouter({
 })
 
 router.afterEach((to) => {
-  const title = (to.meta.title as string) || 'NPC 客户端'
-  document.title = title + ' · NPC 客户端'
+  const title = (to.meta.title as string) || 'NPC GUI'
+  document.title = title + ' · NPC GUI'
 })
 
 export default router
