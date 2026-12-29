@@ -159,7 +159,7 @@ func (a *App) emit(event string, payload any) {
 		return
 	}
 	a.notifyEvent(event, payload)
-	if event == "runtime:state" || event == "update:state" {
+	if event == "runtime:state" || event == "update:state" || event == "profiles:changed" {
 		a.updateTray()
 	}
 	wailsRuntime.EventsEmit(ctx, event, payload)
@@ -743,8 +743,7 @@ func (a *App) StartAll() []model.OperationResult {
 	out := []model.OperationResult{}
 	for _, p := range a.store.Profiles() {
 		info := a.manager.Get(p.ID)
-		switch info.State {
-		case model.StateStarting, model.StateRunning, model.StateOnline, model.StateReconnecting, model.StateStopping:
+		if isProfileActive(info.State, info.PID) {
 			continue
 		}
 		out = append(out, a.startProfile(p.ID))

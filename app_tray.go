@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
 	"strings"
 	"time"
 
@@ -89,11 +90,10 @@ func (a *App) TraySnapshot() tray.Snapshot {
 	snapshot := tray.Snapshot{Version: buildinfo.Version}
 	settings := a.currentSettings()
 	snapshot.LaunchAtLogin = settings.LaunchAtLogin
-	if a.store != nil {
-		snapshot.Total = len(a.store.Profiles())
-	}
+	runtimes := map[string]model.RuntimeInfo{}
 	if a.manager != nil {
 		for _, info := range a.manager.List() {
+			runtimes[info.ProfileID] = info
 			if info.State == model.StateOnline {
 				snapshot.Online++
 			}
@@ -102,7 +102,74 @@ func (a *App) TraySnapshot() tray.Snapshot {
 			}
 		}
 	}
+	if a.store != nil {
+		profiles := a.store.Profiles()
+		snapshot.Total = len(profiles)
+		snapshot.Profiles = make([]tray.ProfileItem, 0, len(profiles))
+		for _, p := range profiles {
+			info, ok := runtimes[p.ID]
+			state := model.StateStopped
+			if ok && info.State != "" {
+				state = info.State
+			}
+			snapshot.Profiles = append(snapshot.Profiles, tray.ProfileItem{
+				ID:     p.ID,
+				Name:   trayProfileName(p),
+				Host:   trayHostOnly(p.Server),
+				State:  state,
+				Active: isProfileActive(state, info.PID),
+			})
+		}
+	}
 	return snapshot
+}
+
+func trayProfileName(p model.Profile) string {
+	if name := strings.TrimSpace(p.Name); name != "" {
+		return name
+	}
+	if host := trayHostOnly(p.Server); host != "" {
+		return host
+	}
+	return "未命名连接"
+}
+
+func trayHostOnly(server string) string {
+	s := strings.TrimSpace(server)
+	if s == "" {
+		return ""
+	}
+	if i := strings.IndexByte(s, '?'); i >= 0 {
+		s = s[:i]
+	}
+	if i := strings.IndexByte(s, '#'); i >= 0 {
+		s = s[:i]
+	}
+	if i := strings.Index(s, "://"); i >= 0 {
+		s = s[i+3:]
+		if j := strings.IndexByte(s, '@'); j >= 0 {
+			s = s[j+1:]
+		}
+	} else if j := strings.IndexByte(s, '@'); j >= 0 {
+		s = s[:j]
+	}
+	if i := strings.IndexByte(s, '/'); i >= 0 {
+		s = s[:i]
+	}
+	s = strings.TrimSpace(s)
+	if host, _, err := net.SplitHostPort(s); err == nil && host != "" {
+		return host
+	}
+	return strings.Trim(s, "[]")
+}
+
+func isProfileActive(state string, pid int) bool {
+	switch state {
+	case model.StateStarting, model.StateRunning, model.StateOnline, model.StateReconnecting, model.StateStopping:
+		return true
+	default:
+		return pid > 0
+	}
 }
 
 // ShowWindow implements tray.Controller.
@@ -114,17 +181,69 @@ func (a *App) ShowWindow() {
 
 // TrayStartAll implements tray.Controller.
 func (a *App) TrayStartAll() error {
-	return operationErrors(a.StartAll())
+	err := operationErrors(a.StartAll())
+	if err != nil {
+		a.reportTrayError("启动全部连接失败", err.Error())
+	}
+	return err
 }
 
 // TrayStopAll implements tray.Controller.
 func (a *App) TrayStopAll() error {
-	return operationErrors(a.StopAll())
+	err := operationErrors(a.StopAll())
+	if err != nil {
+		a.reportTrayError("停止全部连接失败", err.Error())
+	}
+	return err
+}
+
+// TrayToggleProfile implements tray.Controller.
+func (a *App) TrayToggleProfile(id string) error {
+	if a.store == nil || a.manager == nil {
+		return errors.New("应用尚未初始化")
+	}
+	p, ok := a.store.GetProfile(id)
+	if !ok {
+		return errors.New("档案不存在")
+	}
+	info := a.manager.Get(id)
+	var res model.OperationResult
+	var action string
+	if isProfileActive(info.State, info.PID) {
+		action = "停止"
+		res = a.StopProfile(id)
+	} else {
+		action = "启动"
+		res = a.StartProfile(id)
+	}
+	if !res.OK {
+		msg := strings.TrimSpace(res.Message)
+		if msg == "" {
+			msg = res.Code
+		}
+		a.reportTrayError(action+"连接失败", fmt.Sprintf("%s %s失败：%s", trayProfileName(p), action, msg))
+		return errors.New(msg)
+	}
+	return nil
 }
 
 // TrayToggleAutostart implements tray.Controller.
 func (a *App) TrayToggleAutostart() error {
-	return a.toggleAutostart()
+	err := a.toggleAutostart()
+	if err != nil {
+		a.reportTrayError("开机自启设置失败", err.Error())
+	}
+	return err
+}
+
+func (a *App) reportTrayError(title, message string) {
+	if strings.TrimSpace(message) == "" {
+		return
+	}
+	a.emit("app:notice", map[string]string{"level": "error", "message": message})
+	if a.currentSettings().Notifications && !a.isQuitting() {
+		sendNotification(title, truncate(message, 140))
+	}
 }
 
 // TrayQuit implements tray.Controller.

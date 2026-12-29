@@ -35,7 +35,7 @@ The application detects the local npc binary and can download npc from upstream 
 
 ### Long-running operation
 
-The application provides a system tray, launch at login, and desktop notifications. With the tray enabled, closing the window hides it while connections keep running. The tray restores the window and starts or stops all connections.
+The application provides a system tray, launch at login, and desktop notifications. With the tray enabled, closing the window hides it while connections keep running. The tray restores the window, toggles individual profiles, and starts or stops all connections.
 
 ## Core capabilities
 
@@ -66,7 +66,7 @@ The application provides a system tray, launch at login, and desktop notificatio
 2. The application updates connection state and pushes state and logs to the UI.
 3. The user filters or exports logs per profile.
 4. The user hides the window to the tray while connections keep running.
-5. The user restores the window from the tray or starts and stops all connections there.
+5. The user restores the window from the tray, toggles individual profiles, or starts and stops all connections there.
 
 ### Version maintenance
 

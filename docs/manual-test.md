@@ -57,7 +57,7 @@ A browser can call the real Go backend at http://localhost:34115. The frontend m
 - [ ] A normal exit leaves no npc processes.
 - [ ] Enabling launch at login creates ~/Library/LaunchAgents/com.npcgui.desktop.plist on macOS, an HKCU Run value on Windows, or ~/.config/autostart/npc-gui.desktop on Linux.
 - [ ] Starting with --hidden keeps the window hidden; the tray icon is available and can show the window.
-- [ ] The tray menu provides start-all, stop-all, launch-at-login toggle, and quit.
+- [ ] The tray menu provides start-all, stop-all, per-profile toggle (inline for up to 8 profiles, folded into a submenu when more than 8 exist), launch-at-login toggle, and quit.
 - [ ] With close-to-tray enabled, closing the window only hides it and npc keeps running; quitting from the tray stops all processes.
 - [ ] Connection errors, recovery, and new client versions produce desktop notifications; disabling notifications stops them.
 - [ ] After a forced application exit, the next launch ends the previous npc process during startup and shows no stale-process warning.

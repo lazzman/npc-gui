@@ -133,7 +133,7 @@ online/reconnecting -> stopping -> stopped
 ## 系统集成
 
 - 托盘使用 fyne.io/systray 的 RunWithExternalLoop 接入 Wails 事件循环。macOS 通过 dispatch_async 在主线程创建 NSStatusItem。
-- 托盘菜单读取在线数、运行数、档案数和开机自启状态，并提供显示窗口、全部启动、全部停止和退出入口。
+- 托盘菜单读取在线数、运行数、档案数、各档案运行状态和开机自启状态，提供显示窗口、全部启动、全部停止、按档案单行勾选启停（8 个及以内平铺在一级菜单，超过 8 个自动收进子菜单）、开机自启切换和退出入口；状态变化时原地刷新，档案列表变更时重建菜单。
 - 开机自启按平台注册：macOS 使用 LaunchAgent，Windows 使用 HKCU Run，Linux 使用 autostart desktop entry。
 - 自启命令包含 --hidden，应用以隐藏窗口启动并由托盘接管。
 - 系统通知使用 beeep，在连接异常、连接恢复和发现客户端新版本时发送。
@@ -245,7 +245,7 @@ npc-gui/
 
 ## 测试与验收
 
-Go 单测覆盖 store、configgen、ghrelease、npcbin、npcrun、update、autostart 和 helper。前端检查包括 vue-tsc、Vitest 和 Vite 生产构建。发布前的手工验收由 [manual-test.zh.md](manual-test.zh.md) 负责。
+Go 单测覆盖 store、configgen、ghrelease、npcbin、npcrun、tray、update、autostart 和 helper。前端检查包括 vue-tsc、Vitest 和 Vite 生产构建。发布前的手工验收由 [manual-test.zh.md](manual-test.zh.md) 负责。
 
 ## 相关文档
 
