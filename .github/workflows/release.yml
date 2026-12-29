@@ -48,7 +48,9 @@ jobs:
         run: node scripts/resolve-release.mjs
       - name: Report skip reason
         if: steps.resolve.outputs.should_release != 'true'
-        run: echo "Skipping release: ${{ steps.resolve.outputs.skip_reason }}"
+        env:
+          SKIP_REASON: ${{ steps.resolve.outputs.skip_reason }}
+        run: echo "Skipping release - ${SKIP_REASON}"
 
   verify:
     needs: prepare
