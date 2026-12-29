@@ -208,7 +208,7 @@ VERSION=0.1.1 REPO=owner/npc-gui PLATFORM=darwin/arm64 ./scripts/build-local.sh
 - 推送到 main 分支、推送 v* 标签或手动触发 Release 工作流时，均会自动执行校验、跨平台构建与 GitHub Release 发布。
 - 推送到 main 时，`scripts/resolve-release.mjs` 会跳过已打标签或包含 `[skip release]` 的提交；若 `wails.json` 中的 productVersion 高于最新标签则采用该版本，否则基于最高 semver 标签自动递增（默认 patch +1，支持 `[minor]` / `[major]` 提交标记）。显式版本要求严格 SemVer 且禁止复用指向其他提交的已有标签。
 - 发布说明优先截取 `CHANGELOG.md` 中对应版本段落，缺失时自动汇总自上一可达祖先标签以来的 first-parent 提交记录。
-- Release 工作流默认采用只读权限，仅在 `publish` 阶段授予写权限；先运行前后端与解析脚本测试，再在 macOS arm64/amd64、Windows amd64 和 Linux amd64 原生 runner 上执行构建，并在发布前原子校验或创建指向本次构建提交的标签。
+- Release 工作流默认采用只读权限，仅在 `publish` 阶段授予写权限；先运行前后端与解析脚本测试，再在 macOS、Windows amd64 和 Linux amd64 runner 上执行构建，并在发布前原子校验或创建指向本次构建提交的标签。
 - 发布资产包括 .app.zip、.exe、_installer.exe、.tar.gz 和 checksums.txt，仅当版本号不低于现有最高稳定版本时设为 latest。
 
 ## 项目结构

@@ -208,7 +208,7 @@ VERSION=0.1.1 REPO=owner/npc-gui PLATFORM=darwin/arm64 ./scripts/build-local.sh
 - Pushing to main, pushing a v* tag, or dispatching the Release workflow triggers automated verification, cross-platform builds, and GitHub Release publication.
 - On push to main, `scripts/resolve-release.mjs` skips commits already tagged or marked `[skip release]`, honors a higher `wails.json` productVersion if bumped, or auto-increments the highest semver tag (patch by default, or minor/major with `[minor]` / `[major]` commit markers). Explicit versions require strict SemVer and must not reuse a tag pointing to another commit.
 - Release notes use the matching `CHANGELOG.md` section when present and fall back to first-parent commit history since the previous HEAD-reachable tag.
-- The Release workflow runs with read-only permissions until `publish`, verifies backend/frontend/resolver tests before building on native macOS arm64/amd64, Windows amd64, and Linux amd64 runners, and atomically verifies or creates the target tag against the built commit before publishing.
+- The Release workflow runs with read-only permissions until `publish`, verifies backend/frontend/resolver tests before building on macOS, Windows amd64, and Linux amd64 runners, and atomically verifies or creates the target tag against the built commit before publishing.
 - Release assets include .app.zip, .exe, _installer.exe, .tar.gz, and checksums.txt, marked as latest only when the release is at least the highest existing stable version.
 
 ## Project structure
