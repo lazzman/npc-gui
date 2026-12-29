@@ -78,6 +78,21 @@ ol {
   color: var(--text);
 }
 
+/* CSS Custom Highlight API styling for virtualized log search matches */
+::highlight(npc-log-match) {
+  background-color: var(--log-mark-bg);
+  color: var(--log-mark-text);
+  text-decoration: underline;
+  text-decoration-color: var(--log-mark-underline);
+}
+
+::highlight(npc-log-match-active) {
+  background-color: var(--log-mark-active-bg);
+  color: var(--log-mark-active-text);
+  text-decoration: underline;
+  text-decoration-color: var(--log-mark-active-text);
+}
+
 @supports not (scrollbar-color: auto) {
   ::-webkit-scrollbar {
     width: 10px;
@@ -807,6 +822,22 @@ input::placeholder,
   }
   100% {
     background-position: 36px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page {
+    animation: none;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
   }
 }
 

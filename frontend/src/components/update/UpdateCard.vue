@@ -887,12 +887,16 @@ function openManualDownload(): void {
   border-top: 1px solid var(--border);
 }
 
+.release-notes.has-more {
+  padding-bottom: 14px;
+}
+
 .release-notes.has-more::after {
   content: "";
   position: absolute;
   inset-inline: 0;
   bottom: 0;
-  height: 22px;
+  height: 18px;
   pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--bg-soft));
 }
@@ -1156,6 +1160,14 @@ function openManualDownload(): void {
   }
   .idle-time {
     margin-left: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .update-actions {
+    width: 100%;
+    margin-left: 0;
+    padding-left: 50px;
   }
 }
 </style>

@@ -177,6 +177,65 @@ for (const list of Object.values(logs)) {
   });
 }
 
+// Optional dev-only stress fixture (?mockLogs=25000) for benchmarking 50k-row virtual scrolling & radar rail
+const mockStressCount = (() => {
+  if (typeof window === "undefined") return 0;
+  const raw = new URLSearchParams(window.location.search).get("mockLogs");
+  const parsed = raw ? Number(raw) : 0;
+  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  return Math.min(50_000, Math.floor(parsed));
+})();
+
+if (mockStressCount > 0) {
+  const templates: Array<{ level: string; text: (i: number) => string }> = [
+    {
+      level: "debug",
+      text: (i) =>
+        `bridge keepalive ack seq=${i} rtt=${(12 + (i % 19)).toFixed(1)}ms stream=tls://nps.example.com:8024`,
+    },
+    {
+      level: "info",
+      text: (i) =>
+        `tunnel mux frame dispatched id=${i} host=api-${i % 8}.internal.example:443 bytes=${256 + (i % 4096)}`,
+    },
+    {
+      level: "info",
+      text: (i) =>
+        `P2P local port ${2000 + (i % 24)}: verified public path public.example.com:${39000 + (i % 400)} -> 10.0.0.12:${2000 + (i % 24)} (chunk ${i})`,
+    },
+    {
+      level: "warn",
+      text: (i) =>
+        `P2P direct path degraded at tick=${i}, switching to encrypted relay fallback (jitter=${85 + (i % 60)}ms)`,
+    },
+    {
+      level: "error",
+      text: (i) =>
+        `Failed to connect: dial tcp 10.0.0.9:9100: i/o timeout while renewing bridge session #${i} — retrying with exponential backoff`,
+    },
+  ];
+  const baseTs = now - mockStressCount * 1000;
+  const generated: LogEntry[] = [];
+  for (let i = 1; i <= mockStressCount; i++) {
+    // Realistic distribution: mostly debug/info, occasional warn clusters, sparse error bursts
+    let tplIdx = i % 3 === 0 ? 0 : i % 2 === 0 ? 1 : 2;
+    const mod = i % 900;
+    if (mod >= 420 && mod <= 426) tplIdx = 3;
+    if (mod === 710 || mod === 711 || mod === 714) tplIdx = 4;
+    if (i === Math.floor(mockStressCount * 0.25)) tplIdx = 4;
+    if (i === Math.floor(mockStressCount * 0.68)) tplIdx = 4;
+    const tpl = templates[tplIdx];
+    generated.push({
+      seq: i,
+      profileId: "demo-hq",
+      time: baseTs + i * 1000,
+      level: tpl.level,
+      text: tpl.text(i),
+    });
+  }
+  logs["demo-hq"] = generated;
+}
+
 let seq = Object.fromEntries(
   Object.entries(logs).map(([k, v]) => [k, v.length]),
 ) as Record<string, number>;
@@ -362,7 +421,7 @@ const settings: Settings = {
   theme: "system",
   locale: "zh-CN",
   defaultLogLevel: "info",
-  maxLogLines: 5000,
+  maxLogLines: Math.max(5000, mockStressCount),
   confirmOnQuit: true,
   logToDisk: true,
   launchAtLogin: false,

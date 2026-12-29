@@ -78,6 +78,13 @@
   --console-bg: #ffffff;
   --console-text: #1c1b18;
   --console-muted: #5d584f;
+  --log-mark-bg: #f6d46d;
+  --log-mark-text: #171614;
+  --log-mark-underline: #8f5600;
+  --log-mark-active-bg: #b83211;
+  --log-mark-active-text: #ffffff;
+  --log-focus-bg: #f7efe2;
+  --log-focus-border: #171614;
   --dialog-scrim: rgb(23 22 20 / 52%);
 
   --shadow-sm: none;
@@ -184,6 +191,13 @@
   --console-bg: #14151a;
   --console-text: #efeae0;
   --console-muted: #9a9386;
+  --log-mark-bg: #4b3810;
+  --log-mark-text: #fae7ae;
+  --log-mark-underline: #f0b132;
+  --log-mark-active-bg: #c83b18;
+  --log-mark-active-text: #ffffff;
+  --log-focus-bg: #262934;
+  --log-focus-border: #d8d1c4;
   --dialog-scrim: rgb(0 0 0 / 68%);
 
   --shadow-sm: none;

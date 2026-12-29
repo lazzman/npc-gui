@@ -364,6 +364,14 @@ onUnmounted(() => {
           <dd class="mono">/ 或 ⌘ / Ctrl + F</dd>
         </div>
         <div>
+          <dt>跳转搜索命中 <small>日志页</small></dt>
+          <dd class="mono">Enter / Shift+Enter</dd>
+        </div>
+        <div>
+          <dt>跳至下一条错误 <small>日志页</small></dt>
+          <dd class="mono">E</dd>
+        </div>
+        <div>
           <dt>打开快捷键说明 <small>全局</small></dt>
           <dd class="mono">?</dd>
         </div>
