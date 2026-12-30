@@ -12,28 +12,27 @@ withDefaults(
     <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
       <defs>
         <linearGradient
-          id="bm-teal"
-          x1="0"
-          y1="12"
-          x2="0"
-          y2="36"
+          id="bm-vermilion"
+          x1="11"
+          y1="11"
+          x2="11"
+          y2="37"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0" stop-color="#a5ffed" />
-          <stop offset="0.5" stop-color="#5be7c8" />
-          <stop offset="1" stop-color="#25bfa0" />
+          <stop offset="0" stop-color="#ea532a" />
+          <stop offset="0.5" stop-color="#d23f19" />
+          <stop offset="1" stop-color="#b83211" />
         </linearGradient>
         <linearGradient
-          id="bm-indigo"
-          x1="0"
-          y1="12"
-          x2="0"
-          y2="36"
+          id="bm-chalk"
+          x1="34"
+          y1="11"
+          x2="34"
+          y2="37"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0" stop-color="#b8c4ff" />
-          <stop offset="0.5" stop-color="#8fa3ff" />
-          <stop offset="1" stop-color="#6179ef" />
+          <stop offset="0" stop-color="#ffffff" />
+          <stop offset="1" stop-color="#ebe4d7" />
         </linearGradient>
       </defs>
 
@@ -48,45 +47,40 @@ withDefaults(
         stroke-width="1.5"
       />
 
-      <g stroke-linecap="round">
-        <path d="M14.6 34.6V13.8" stroke="url(#bm-teal)" stroke-width="5.2" />
-        <path d="M33.4 34.6V13.8" stroke="url(#bm-indigo)" stroke-width="5.2" />
-      </g>
       <path
-        d="M17.4 17.3 30.6 30.4"
-        stroke="#bffcf1"
-        stroke-opacity="0.52"
-        stroke-width="1.4"
-        stroke-linecap="round"
+        d="M15.2 14.4 32.8 33.6"
+        stroke="#f0b132"
+        stroke-width="3.2"
+        stroke-linecap="butt"
       />
 
-      <circle
-        cx="19.7"
-        cy="20.2"
-        r="2.35"
-        fill="#0b171d"
-        stroke="#5be7c8"
-        stroke-width="1.1"
+      <rect
+        x="10.5"
+        y="11"
+        width="6"
+        height="26"
+        rx="1.4"
+        fill="url(#bm-vermilion)"
       />
-      <circle cx="19.7" cy="20.2" r="0.72" fill="#a5ffed" />
+      <rect
+        x="31.5"
+        y="11"
+        width="6"
+        height="26"
+        rx="1.4"
+        fill="url(#bm-chalk)"
+      />
+
+      <circle cx="24" cy="24" r="5.6" fill="#171614" />
       <circle
         cx="24"
-        cy="24.7"
-        r="3.15"
-        fill="#0b171d"
-        stroke="#d8fff8"
-        stroke-width="1.3"
+        cy="24"
+        r="4.1"
+        fill="#171614"
+        stroke="#f0b132"
+        stroke-width="1.5"
       />
-      <circle cx="24" cy="24.7" r="0.95" fill="#ffffff" />
-      <circle
-        cx="28.3"
-        cy="29.2"
-        r="2.35"
-        fill="#0b171d"
-        stroke="#8fa3ff"
-        stroke-width="1.1"
-      />
-      <circle cx="28.3" cy="29.2" r="0.72" fill="#dfe5ff" />
+      <circle cx="24" cy="24" r="1.45" fill="#fdfaf4" />
     </svg>
   </span>
 </template>

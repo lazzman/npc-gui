@@ -262,7 +262,7 @@ Every interactive container follows a sharp editorial radius scale (`3px–6px`)
 ### Don't:
 - **Don't** reintroduce a desktop left navigation sidebar, muted violet accent palette, or boxed KPI stat cards in place of the top obi command band and ruled headline telemetry strip.
 - **Don't** round buttons, status stamps, or filter chips into pill shapes (`999px` is reserved for `ProgressBar` tracks; circles are reserved for functional status rings and dots).
-- **Don't** add ambient drop shadows, glassmorphic blurs, or decorative gradients to working panels, ledger rows, or buttons (preserve the existing `BrandMark.vue` SVG asset unchanged).
+- **Don't** add ambient drop shadows, glassmorphic blurs, or decorative gradients to working panels, ledger rows, or buttons (keep brand assets aligned with the Vermilion Obi, Obsidian Ink, Warm Chalk, and Saffron palette in `BrandMark.vue` and `design/`).
 - **Don't** drop self-hosted `Archivo` and `JetBrains Mono` for bare system display faces, or disable `tabular-nums` on live counters, PIDs, and timestamps.
 - **Don't** signal online, reconnecting, or error states with color alone or hide recovery hints behind hover-only tooltips.
 - **Don't** put real `vkey` values, credentials, or user-specific server addresses into documentation, sample rows, or component snippets.
