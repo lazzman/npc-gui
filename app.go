@@ -51,8 +51,18 @@ type App struct {
 	detecting   bool
 	startHidden bool
 	npcCancel   context.CancelFunc
-	tray        *tray.Tray
-	notifier    *notifier
+	tray                *tray.Tray
+	notifier            *notifier
+	hiddenFallbackTimer *time.Timer
+	hiddenFallbackGen   uint64
+	hiddenFallbackDelay time.Duration
+
+	hideWindowFn func(context.Context)
+	showWindowFn func(context.Context)
+	setDockVisFn func(bool)
+	trayActiveFn func() bool
+	quitAppFn    func(context.Context)
+	wakeQuitFn   func()
 }
 
 // NewApp creates the application facade.
@@ -61,7 +71,10 @@ func NewApp() *App {
 }
 
 func (a *App) startup(ctx context.Context) {
+	a.mu.Lock()
 	a.ctx = ctx
+	a.mu.Unlock()
+	installTerminateHandler(a.quitFromTray)
 	dir, err := platform.DataDir()
 	if err != nil {
 		a.setInitError("无法确定数据目录：" + err.Error())
@@ -98,24 +111,11 @@ func (a *App) startup(ctx context.Context) {
 		a.logger.Info("stale npc process cleaned", "message", message)
 	}
 	a.syncAutostart(settings)
+	installReopenHandler(a.ShowWindow)
 	if settings.TrayEnabled {
 		a.startTray()
 	}
-	a.mu.RLock()
-	startHidden := a.startHidden
-	a.mu.RUnlock()
-	if startHidden {
-		if !settings.TrayEnabled {
-			wailsRuntime.WindowShow(ctx)
-		} else {
-			go func() {
-				time.Sleep(4 * time.Second)
-				if !a.trayActive() {
-					a.ShowWindow()
-				}
-			}()
-		}
-	}
+	a.applyHiddenStartup(settings)
 	go a.bootstrapAsync()
 }
 
@@ -1158,11 +1158,12 @@ func (a *App) ApplyAppUpdate(stopAll bool) UpdateActionResult {
 	}
 	a.mu.Lock()
 	a.quitting = true
+	a.cancelHiddenFallbackLocked()
 	a.mu.Unlock()
 	ctx := a.baseContext()
 	go func() {
 		time.Sleep(700 * time.Millisecond)
-		wailsRuntime.Quit(ctx)
+		a.quitRuntime(ctx)
 	}()
 	return UpdateActionResult{OK: true, Message: "正在重启并更新"}
 }
@@ -1264,13 +1265,14 @@ func latestVersion(s model.UpdateStateInfo) string {
 func (a *App) ConfirmQuit() {
 	a.mu.Lock()
 	a.quitting = true
+	a.cancelHiddenFallbackLocked()
 	a.mu.Unlock()
 	if a.store != nil && a.manager != nil {
 		for _, p := range a.store.Profiles() {
 			_ = a.manager.Stop(p)
 		}
 	}
-	wailsRuntime.Quit(a.baseContext())
+	a.quitRuntime(a.baseContext())
 }
 
 func (a *App) beforeClose(ctx context.Context) bool {
@@ -1279,7 +1281,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	}
 	settings := a.currentSettings()
 	if settings.TrayEnabled && settings.MinimizeToTray && a.trayStarted() {
-		wailsRuntime.WindowHide(ctx)
+		a.hideToTray(ctx)
 		return true
 	}
 	count := 0
@@ -1290,12 +1292,16 @@ func (a *App) beforeClose(ctx context.Context) bool {
 		a.emit("app:close-request", map[string]int{"running": count})
 		return true
 	}
+	a.mu.Lock()
+	a.cancelHiddenFallbackLocked()
+	a.mu.Unlock()
 	return false
 }
 
 func (a *App) shutdown(ctx context.Context) {
 	a.mu.Lock()
 	a.quitting = true
+	a.cancelHiddenFallbackLocked()
 	a.mu.Unlock()
 	a.stopTray()
 	if a.manager != nil {
@@ -1315,11 +1321,5 @@ func (a *App) shutdown(ctx context.Context) {
 }
 
 func (a *App) secondInstance(_ options.SecondInstanceData) {
-	a.mu.RLock()
-	ctx := a.ctx
-	a.mu.RUnlock()
-	if ctx != nil {
-		wailsRuntime.WindowUnminimise(ctx)
-		wailsRuntime.WindowShow(ctx)
-	}
+	a.showMainWindow()
 }

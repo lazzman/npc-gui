@@ -1,14 +1,21 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"os"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/wailsapp/wails/v2/pkg/options"
 
 	"npc-gui/internal/model"
 	"npc-gui/internal/npcrun"
 	"npc-gui/internal/store"
+	"npc-gui/internal/tray"
 )
 
 func testProfileApp(t *testing.T, dir string) *App {
@@ -143,4 +150,375 @@ func TestTrayHostOnlySanitizesCredentialsAndVariants(t *testing.T) {
 			t.Fatalf("trayHostOnly(%q) = %q, want %q", raw, got, want)
 		}
 	}
+}
+
+func TestCloseToTrayAndShowWindowToggleDockOrder(t *testing.T) {
+	app := testProfileApp(t, t.TempDir())
+	app.ctx = context.Background()
+	app.tray = tray.New(app)
+
+	var events []string
+	app.hideWindowFn = func(context.Context) { events = append(events, "hide") }
+	app.showWindowFn = func(context.Context) { events = append(events, "show") }
+	app.setDockVisFn = func(visible bool) {
+		if visible {
+			events = append(events, "dock:true")
+		} else {
+			events = append(events, "dock:false")
+		}
+	}
+
+	if !app.beforeClose(app.ctx) {
+		t.Fatal("expected beforeClose to intercept close when minimize-to-tray is enabled")
+	}
+	app.ShowWindow()
+	app.secondInstance(options.SecondInstanceData{})
+
+	want := []string{"hide", "dock:false", "dock:true", "show", "dock:true", "show"}
+	if !reflect.DeepEqual(events, want) {
+		t.Fatalf("unexpected window/dock sequence: got %v, want %v", events, want)
+	}
+
+	app.mu.Lock()
+	app.quitting = true
+	app.mu.Unlock()
+	app.ShowWindow()
+	if app.beforeClose(app.ctx) {
+		t.Fatal("expected beforeClose to allow exit when quitting")
+	}
+	if !reflect.DeepEqual(events, want) {
+		t.Fatalf("expected no window/dock calls while quitting, got %v", events)
+	}
+}
+
+func TestBeforeCloseDoesNotHideDockWhenMinimizeToTrayDisabled(t *testing.T) {
+	app := testProfileApp(t, t.TempDir())
+	app.ctx = context.Background()
+	app.tray = tray.New(app)
+
+	settings := app.currentSettings()
+	settings.MinimizeToTray = false
+	if _, err := app.store.SaveSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+
+	var events []string
+	app.hideWindowFn = func(context.Context) { events = append(events, "hide") }
+	app.setDockVisFn = func(visible bool) { events = append(events, "dock") }
+
+	if app.beforeClose(app.ctx) {
+		t.Fatal("expected beforeClose to allow exit when minimize-to-tray is disabled and no profiles run")
+	}
+	if len(events) != 0 {
+		t.Fatalf("expected no hide or dock calls, got %v", events)
+	}
+}
+
+func TestBeforeCloseDoesNotHideDockWhenTrayNotStarted(t *testing.T) {
+	app := testProfileApp(t, t.TempDir())
+	app.ctx = context.Background()
+	// TrayEnabled and MinimizeToTray are both true by default, but tray was never started (app.tray == nil).
+
+	var events []string
+	app.hideWindowFn = func(context.Context) { events = append(events, "hide") }
+	app.setDockVisFn = func(visible bool) { events = append(events, "dock") }
+
+	if app.beforeClose(app.ctx) {
+		t.Fatal("expected beforeClose to allow exit when tray is not started")
+	}
+	if len(events) != 0 {
+		t.Fatalf("expected no hide or dock calls without started tray, got %v", events)
+	}
+}
+
+func TestShowWindowSkipsDockWhenContextUnavailable(t *testing.T) {
+	app := testProfileApp(t, t.TempDir())
+	// Neither ctx nor showWindowFn is set.
+	dockCalled := false
+	app.setDockVisFn = func(bool) { dockCalled = true }
+
+	app.ShowWindow()
+	app.secondInstance(options.SecondInstanceData{})
+
+	if dockCalled {
+		t.Fatal("expected setDockVisible not to be called when window context is unavailable")
+	}
+}
+
+func TestApplyHiddenStartupDockPolicy(t *testing.T) {
+	t.Run("hidden with tray hides dock and fires fallback when tray stays inactive", func(t *testing.T) {
+		app := testProfileApp(t, t.TempDir())
+		app.SetStartHidden(true)
+		app.hiddenFallbackDelay = 25 * time.Millisecond
+		app.trayActiveFn = func() bool { return false }
+
+		var (
+			mu       sync.Mutex
+			events   []string
+			fallback = make(chan struct{}, 1)
+		)
+		app.showWindowFn = func(context.Context) {
+			mu.Lock()
+			events = append(events, "show")
+			mu.Unlock()
+			select {
+			case fallback <- struct{}{}:
+			default:
+			}
+		}
+		app.setDockVisFn = func(visible bool) {
+			mu.Lock()
+			if visible {
+				events = append(events, "dock:true")
+			} else {
+				events = append(events, "dock:false")
+			}
+			mu.Unlock()
+		}
+
+		settings := model.DefaultSettings()
+		settings.TrayEnabled = true
+		app.applyHiddenStartup(settings)
+
+		select {
+		case <-fallback:
+		case <-time.After(time.Second):
+			t.Fatal("expected hidden-startup fallback to show window when tray never becomes ready")
+		}
+
+		mu.Lock()
+		got := append([]string(nil), events...)
+		mu.Unlock()
+		want := []string{"dock:false", "dock:true", "show"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("hidden with tray skips fallback when tray becomes active", func(t *testing.T) {
+		app := testProfileApp(t, t.TempDir())
+		app.SetStartHidden(true)
+		app.hiddenFallbackDelay = 25 * time.Millisecond
+		app.trayActiveFn = func() bool { return true }
+
+		var (
+			mu     sync.Mutex
+			events []string
+		)
+		app.showWindowFn = func(context.Context) {
+			mu.Lock()
+			events = append(events, "show")
+			mu.Unlock()
+		}
+		app.setDockVisFn = func(visible bool) {
+			mu.Lock()
+			if visible {
+				events = append(events, "dock:true")
+			} else {
+				events = append(events, "dock:false")
+			}
+			mu.Unlock()
+		}
+
+		settings := model.DefaultSettings()
+		settings.TrayEnabled = true
+		app.applyHiddenStartup(settings)
+
+		time.Sleep(80 * time.Millisecond)
+
+		mu.Lock()
+		got := append([]string(nil), events...)
+		mu.Unlock()
+		want := []string{"dock:false"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("hidden with tray cancels fallback on shutdown", func(t *testing.T) {
+		app := testProfileApp(t, t.TempDir())
+		app.SetStartHidden(true)
+		app.hiddenFallbackDelay = 25 * time.Millisecond
+		app.trayActiveFn = func() bool { return false }
+
+		var (
+			mu     sync.Mutex
+			events []string
+		)
+		app.showWindowFn = func(context.Context) {
+			mu.Lock()
+			events = append(events, "show")
+			mu.Unlock()
+		}
+		app.setDockVisFn = func(visible bool) {
+			mu.Lock()
+			if visible {
+				events = append(events, "dock:true")
+			} else {
+				events = append(events, "dock:false")
+			}
+			mu.Unlock()
+		}
+
+		settings := model.DefaultSettings()
+		settings.TrayEnabled = true
+		app.applyHiddenStartup(settings)
+		app.shutdown(context.Background())
+
+		time.Sleep(80 * time.Millisecond)
+
+		mu.Lock()
+		got := append([]string(nil), events...)
+		mu.Unlock()
+		want := []string{"dock:false"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("expected shutdown to cancel fallback timer, got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("stale fallback callback is ignored after beforeClose exit", func(t *testing.T) {
+		app := testProfileApp(t, t.TempDir())
+		app.ctx = context.Background()
+		app.SetStartHidden(true)
+		app.hiddenFallbackDelay = time.Hour
+		app.trayActiveFn = func() bool { return false }
+
+		settings := app.currentSettings()
+		settings.TrayEnabled = true
+		settings.MinimizeToTray = false
+		if _, err := app.store.SaveSettings(settings); err != nil {
+			t.Fatal(err)
+		}
+
+		var (
+			mu     sync.Mutex
+			events []string
+		)
+		app.showWindowFn = func(context.Context) {
+			mu.Lock()
+			events = append(events, "show")
+			mu.Unlock()
+		}
+		app.setDockVisFn = func(visible bool) {
+			mu.Lock()
+			if visible {
+				events = append(events, "dock:true")
+			} else {
+				events = append(events, "dock:false")
+			}
+			mu.Unlock()
+		}
+
+		app.applyHiddenStartup(settings)
+		app.mu.RLock()
+		staleGen := app.hiddenFallbackGen
+		app.mu.RUnlock()
+
+		// beforeClose allows exit without setting quitting; it must invalidate the pending generation.
+		if app.beforeClose(app.ctx) {
+			t.Fatal("expected beforeClose to allow exit when minimize-to-tray is disabled")
+		}
+		// Simulate Timer.Stop() returning false for a callback that already started with staleGen.
+		app.runHiddenFallback(staleGen)
+
+		mu.Lock()
+		got := append([]string(nil), events...)
+		mu.Unlock()
+		want := []string{"dock:false"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("expected stale callback after beforeClose not to restore window/dock, got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("stale fallback callback is ignored when canceled during trayActive", func(t *testing.T) {
+		app := testProfileApp(t, t.TempDir())
+		app.ctx = context.Background()
+		app.SetStartHidden(true)
+		app.hiddenFallbackDelay = time.Hour
+
+		var (
+			mu     sync.Mutex
+			events []string
+		)
+		app.hideWindowFn = func(context.Context) {
+			mu.Lock()
+			events = append(events, "hide")
+			mu.Unlock()
+		}
+		app.showWindowFn = func(context.Context) {
+			mu.Lock()
+			events = append(events, "show")
+			mu.Unlock()
+		}
+		app.setDockVisFn = func(visible bool) {
+			mu.Lock()
+			if visible {
+				events = append(events, "dock:true")
+			} else {
+				events = append(events, "dock:false")
+			}
+			mu.Unlock()
+		}
+
+		// Simulate the user showing and immediately re-hiding the window while trayActive() is running.
+		app.trayActiveFn = func() bool {
+			app.ShowWindow()
+			app.hideToTray(app.ctx)
+			return false
+		}
+
+		settings := model.DefaultSettings()
+		settings.TrayEnabled = true
+		app.applyHiddenStartup(settings)
+		app.mu.RLock()
+		staleGen := app.hiddenFallbackGen
+		app.mu.RUnlock()
+
+		app.runHiddenFallback(staleGen)
+
+		mu.Lock()
+		got := append([]string(nil), events...)
+		mu.Unlock()
+		want := []string{"dock:false", "dock:true", "show", "hide", "dock:false"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("expected stale callback not to re-show window after user hide, got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("hidden without tray shows window and keeps dock", func(t *testing.T) {
+		app := testProfileApp(t, t.TempDir())
+		app.SetStartHidden(true)
+
+		var events []string
+		app.showWindowFn = func(context.Context) { events = append(events, "show") }
+		app.setDockVisFn = func(visible bool) {
+			if visible {
+				events = append(events, "dock:true")
+			} else {
+				events = append(events, "dock:false")
+			}
+		}
+
+		settings := model.DefaultSettings()
+		settings.TrayEnabled = false
+		app.applyHiddenStartup(settings)
+
+		want := []string{"dock:true", "show"}
+		if !reflect.DeepEqual(events, want) {
+			t.Fatalf("got %v, want %v", events, want)
+		}
+	})
+
+	t.Run("normal startup leaves dock untouched", func(t *testing.T) {
+		app := testProfileApp(t, t.TempDir())
+
+		var events []string
+		app.showWindowFn = func(context.Context) { events = append(events, "show") }
+		app.setDockVisFn = func(visible bool) { events = append(events, "dock") }
+
+		app.applyHiddenStartup(model.DefaultSettings())
+		if len(events) != 0 {
+			t.Fatalf("expected no events on normal startup, got %v", events)
+		}
+	})
 }

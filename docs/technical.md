@@ -133,6 +133,7 @@ The data directory contains:
 ## System integration
 
 - The tray uses fyne.io/systray RunWithExternalLoop to join the Wails event loop. macOS creates NSStatusItem on the main thread through dispatch_async.
+- On macOS, closing the window to the tray or starting with --hidden while the tray is enabled switches NSApp to NSApplicationActivationPolicyAccessory so the Dock icon is hidden; restoring the window from the tray, macOS reopen, or a second launch switches back to NSApplicationActivationPolicyRegular. Explicit application termination (such as Dock right-click Quit) intercepts `applicationShouldTerminate:` to stop all connections and exit directly without being caught by close-to-tray.
 - The tray menu reads online count, running count, profile count, per-profile runtime states, and launch-at-login state. It provides show-window, start-all, stop-all, per-profile checkbox toggle (inline for up to 8 profiles, folded into a submenu when there are more than 8), launch-at-login toggle, and quit actions, refreshing in place on state updates and rebuilding on profile list changes.
 - Launch at login uses a LaunchAgent on macOS, the HKCU Run key on Windows, and an autostart desktop entry on Linux.
 - The autostart command includes --hidden, so the application starts hidden and hands control to the tray.

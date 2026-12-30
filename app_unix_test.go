@@ -3,12 +3,14 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"npc-gui/internal/model"
+	"npc-gui/internal/tray"
 )
 
 func writeFakeNpcScript(t *testing.T, dir, body string) string {
@@ -137,5 +139,102 @@ func TestTrayToggleProfileCallsStopWhileStopping(t *testing.T) {
 	}
 	if res := <-firstStopDone; !res.OK {
 		t.Fatalf("first StopProfile failed: %+v", res)
+	}
+}
+
+func TestBeforeCloseConfirmOnQuitDoesNotHideDock(t *testing.T) {
+	dir := t.TempDir()
+	app := testProfileApp(t, dir)
+	defer app.manager.Close()
+
+	script := writeFakeNpcScript(t, dir, "#!/bin/sh\nsleep 20\n")
+	app.binary = &model.BinaryInfo{Path: script, Version: "0.0.1"}
+	app.manager.SetBinary(script, "0.0.1")
+	app.tray = tray.New(app)
+
+	settings := app.currentSettings()
+	settings.MinimizeToTray = false
+	settings.ConfirmOnQuit = true
+	if _, err := app.store.SaveSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+
+	p := saveFixtureProfile(t, app, "运行中节点", "edge1.example.test:8024")
+	if res := app.StartProfile(p.ID); !res.OK {
+		t.Fatalf("StartProfile failed: %+v", res)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if app.manager.RunningCount() > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if app.manager.RunningCount() == 0 {
+		t.Fatal("expected running profile before testing beforeClose")
+	}
+
+	var events []string
+	app.hideWindowFn = func(context.Context) { events = append(events, "hide") }
+	app.setDockVisFn = func(bool) { events = append(events, "dock") }
+
+	if !app.beforeClose(context.Background()) {
+		t.Fatal("expected beforeClose to request confirmation while profiles are running")
+	}
+	if len(events) != 0 {
+		t.Fatalf("expected confirm-on-quit path not to hide window or dock, got %v", events)
+	}
+}
+
+func TestExplicitQuitStopsRunningProfilesAndBypassesBeforeClose(t *testing.T) {
+	dir := t.TempDir()
+	app := testProfileApp(t, dir)
+	defer app.manager.Close()
+
+	script := writeFakeNpcScript(t, dir, "#!/bin/sh\nsleep 20\n")
+	app.binary = &model.BinaryInfo{Path: script, Version: "0.0.1"}
+	app.manager.SetBinary(script, "0.0.1")
+	app.tray = tray.New(app)
+
+	p := saveFixtureProfile(t, app, "退出测试节点", "edge1.example.test:8024")
+	if res := app.StartProfile(p.ID); !res.OK {
+		t.Fatalf("StartProfile failed: %+v", res)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if app.manager.RunningCount() > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if app.manager.RunningCount() == 0 {
+		t.Fatal("expected running profile before testing explicit quit")
+	}
+
+	var events []string
+	app.hideWindowFn = func(context.Context) { events = append(events, "hide") }
+	app.setDockVisFn = func(bool) { events = append(events, "dock") }
+	app.quitAppFn = func(ctx context.Context) {
+		events = append(events, "quit")
+		if app.beforeClose(ctx) {
+			t.Error("expected beforeClose to allow exit once quitting is set")
+		}
+	}
+	app.wakeQuitFn = func() { events = append(events, "wake") }
+
+	// Explicit quit (used by Dock Quit and Tray Quit) must stop all running
+	// profiles, bypass minimize-to-tray/confirm-on-quit, and remain idempotent.
+	app.quitFromTray()
+	app.quitFromTray()
+
+	if app.manager.RunningCount() != 0 {
+		t.Fatalf("expected all profiles stopped on explicit quit, still running=%d", app.manager.RunningCount())
+	}
+	after := app.manager.Get(p.ID)
+	if after.State != model.StateStopped || after.PID != 0 {
+		t.Fatalf("expected stopped profile with PID 0, got %+v", after)
+	}
+	if len(events) != 2 || events[0] != "quit" || events[1] != "wake" {
+		t.Fatalf("expected exactly [quit wake] without hide/dock calls, got %v", events)
 	}
 }

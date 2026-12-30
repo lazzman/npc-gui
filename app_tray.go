@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -64,8 +65,12 @@ func (a *App) stopTray() {
 
 func (a *App) trayActive() bool {
 	a.mu.RLock()
+	fn := a.trayActiveFn
 	t := a.tray
 	a.mu.RUnlock()
+	if fn != nil {
+		return fn()
+	}
 	return t != nil && t.Ready()
 }
 
@@ -174,9 +179,109 @@ func isProfileActive(state string, pid int) bool {
 
 // ShowWindow implements tray.Controller.
 func (a *App) ShowWindow() {
-	ctx := a.baseContext()
+	a.showMainWindow()
+}
+
+func (a *App) setDockVisible(visible bool) {
+	a.mu.RLock()
+	fn := a.setDockVisFn
+	a.mu.RUnlock()
+	if fn != nil {
+		fn(visible)
+		return
+	}
+	setDockVisible(visible)
+}
+
+func (a *App) hideToTray(ctx context.Context) {
+	a.mu.RLock()
+	hideFn := a.hideWindowFn
+	a.mu.RUnlock()
+	if hideFn != nil {
+		hideFn(ctx)
+	} else if ctx != nil {
+		wailsRuntime.WindowHide(ctx)
+	}
+	a.setDockVisible(false)
+}
+
+func (a *App) showMainWindow() {
+	a.mu.Lock()
+	if a.quitting {
+		a.mu.Unlock()
+		return
+	}
+	a.cancelHiddenFallbackLocked()
+	ctx := a.ctx
+	showFn := a.showWindowFn
+	a.mu.Unlock()
+	if showFn == nil && ctx == nil {
+		return
+	}
+	a.setDockVisible(true)
+	if showFn != nil {
+		showFn(ctx)
+		return
+	}
 	wailsRuntime.WindowUnminimise(ctx)
 	wailsRuntime.WindowShow(ctx)
+}
+
+func (a *App) cancelHiddenFallbackLocked() {
+	a.hiddenFallbackGen++
+	if a.hiddenFallbackTimer != nil {
+		a.hiddenFallbackTimer.Stop()
+		a.hiddenFallbackTimer = nil
+	}
+}
+
+func (a *App) runHiddenFallback(gen uint64) {
+	a.mu.Lock()
+	if a.quitting || gen != a.hiddenFallbackGen {
+		a.mu.Unlock()
+		return
+	}
+	a.hiddenFallbackTimer = nil
+	a.mu.Unlock()
+	if a.trayActive() {
+		return
+	}
+	a.mu.Lock()
+	stale := a.quitting || gen != a.hiddenFallbackGen
+	a.mu.Unlock()
+	if stale {
+		return
+	}
+	a.ShowWindow()
+}
+
+func (a *App) applyHiddenStartup(settings model.Settings) {
+	a.mu.RLock()
+	startHidden := a.startHidden
+	delay := a.hiddenFallbackDelay
+	a.mu.RUnlock()
+	if !startHidden {
+		return
+	}
+	if !settings.TrayEnabled {
+		a.showMainWindow()
+		return
+	}
+	if delay <= 0 {
+		delay = 4 * time.Second
+	}
+	a.setDockVisible(false)
+	a.mu.Lock()
+	if a.quitting {
+		a.mu.Unlock()
+		return
+	}
+	a.cancelHiddenFallbackLocked()
+	gen := a.hiddenFallbackGen
+	a.hiddenFallbackTimer = time.AfterFunc(delay, func() {
+		a.runHiddenFallback(gen)
+	})
+	a.mu.Unlock()
 }
 
 // TrayStartAll implements tray.Controller.
@@ -287,6 +392,29 @@ func (a *App) toggleAutostart() error {
 	return nil
 }
 
+func (a *App) quitRuntime(ctx context.Context) {
+	a.mu.RLock()
+	quitFn := a.quitAppFn
+	wakeFn := a.wakeQuitFn
+	a.mu.RUnlock()
+	if quitFn != nil {
+		quitFn(ctx)
+	} else {
+		wailsRuntime.Quit(ctx)
+	}
+	if wakeFn != nil {
+		wakeFn()
+		return
+	}
+	// Wails runs OnBeforeClose and C.Quit in a goroutine; wait briefly before
+	// posting a wakeup event so macOS [NSApp run] exits promptly even when
+	// triggered from the Dock menu outside the application window.
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		wakeMainLoopForQuit()
+	}()
+}
+
 func (a *App) quitFromTray() {
 	a.mu.Lock()
 	if a.quitting {
@@ -294,11 +422,12 @@ func (a *App) quitFromTray() {
 		return
 	}
 	a.quitting = true
+	a.cancelHiddenFallbackLocked()
 	a.mu.Unlock()
 	if a.manager != nil {
 		a.manager.Close()
 	}
-	wailsRuntime.Quit(a.baseContext())
+	a.quitRuntime(a.baseContext())
 }
 
 func (a *App) logf(format string, args ...any) {

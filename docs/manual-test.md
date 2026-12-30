@@ -56,9 +56,9 @@ A browser can call the real Go backend at http://localhost:34115. The frontend m
 - [ ] Selecting follow-system, light, or dark persists across restarts; follow-system changes when the operating system changes appearance.
 - [ ] A normal exit leaves no npc processes.
 - [ ] Enabling launch at login creates ~/Library/LaunchAgents/com.npcgui.desktop.plist on macOS, an HKCU Run value on Windows, or ~/.config/autostart/npc-gui.desktop on Linux.
-- [ ] Starting with --hidden keeps the window hidden; the tray icon is available and can show the window.
+- [ ] Starting with --hidden keeps the window hidden (and hides the Dock icon on macOS while the tray is enabled); the tray icon is available and can show the window and restore the Dock icon.
 - [ ] The tray menu provides start-all, stop-all, per-profile toggle (inline for up to 8 profiles, folded into a submenu when more than 8 exist), launch-at-login toggle, and quit.
-- [ ] With close-to-tray enabled, closing the window only hides it and npc keeps running; quitting from the tray stops all processes.
+- [ ] With close-to-tray enabled, closing the window hides it (and hides the Dock icon on macOS) while npc keeps running; showing the window from the tray or reopening the app restores both the window and Dock icon, and quitting from the tray or macOS Dock stops all processes and exits.
 - [ ] Connection errors, recovery, and new client versions produce desktop notifications; disabling notifications stops them.
 - [ ] After a forced application exit, the next launch ends the previous npc process during startup and shows no stale-process warning.
 - [ ] When a stale process command line cannot be verified, the application does not kill it and only displays a warning.

@@ -133,6 +133,7 @@ online/reconnecting -> stopping -> stopped
 ## 系统集成
 
 - 托盘使用 fyne.io/systray 的 RunWithExternalLoop 接入 Wails 事件循环。macOS 通过 dispatch_async 在主线程创建 NSStatusItem。
+- 在 macOS 上，窗口关闭收起到托盘或启用托盘并以 --hidden 启动时，应用会将 NSApp 切换为 NSApplicationActivationPolicyAccessory 以隐藏 Dock 图标；通过托盘、macOS 重新打开事件或二次启动唤回主窗口时，会切回 NSApplicationActivationPolicyRegular 恢复 Dock 图标。显式退出应用（如 Dock 右键退出）会拦截 `applicationShouldTerminate:`，直接停止全部连接并退出，不会被关闭收起到托盘逻辑拦截。
 - 托盘菜单读取在线数、运行数、档案数、各档案运行状态和开机自启状态，提供显示窗口、全部启动、全部停止、按档案单行勾选启停（8 个及以内平铺在一级菜单，超过 8 个自动收进子菜单）、开机自启切换和退出入口；状态变化时原地刷新，档案列表变更时重建菜单。
 - 开机自启按平台注册：macOS 使用 LaunchAgent，Windows 使用 HKCU Run，Linux 使用 autostart desktop entry。
 - 自启命令包含 --hidden，应用以隐藏窗口启动并由托盘接管。
