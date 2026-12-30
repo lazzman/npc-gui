@@ -18,7 +18,7 @@ import {
 } from "lucide-vue-next";
 import type { ConfigPreview, Profile, RuntimeInfo } from "@/lib/types";
 import { emptyProfile } from "@/lib/types";
-import { activeState } from "@/lib/format";
+import { hasActiveProcess, isTransitioning } from "@/lib/connection-filter";
 import { backend, errorMessage } from "@/lib/backend";
 import {
   applyCommandProfile as fillProfileFromCommand,
@@ -82,8 +82,11 @@ const revealPreview = ref(false);
 const previewRevision = ref(0);
 
 const isNew = computed(() => !props.profile.id);
-const active = computed(() => activeState(props.runtime.state));
+const active = computed(() => hasActiveProcess(props.runtime));
 const actionBusy = computed(() => runtimes.isBusy(props.profile.id));
+const processLocked = computed(
+  () => actionBusy.value || isTransitioning(props.runtime.state),
+);
 const dirty = computed(() => JSON.stringify(draft.value) !== snapshot.value);
 const statusError = computed(() => props.runtime.lastError || "");
 const pendingPreviewRefresh = ref(false);
@@ -147,7 +150,15 @@ const errors = computed<Record<string, string>>(() => {
 });
 
 const errorSections: Partial<Record<Tab, string[]>> = {
-  basic: ["name", "connType", "subprotocol", "admitKey", "server", "vkey", "logLevel"],
+  basic: [
+    "name",
+    "connType",
+    "subprotocol",
+    "admitKey",
+    "server",
+    "vkey",
+    "logLevel",
+  ],
   network: ["proxyUrl", "localIp", "ntpInterval", "disconnectTimeout"],
   advanced: ["__limits", "protoVersion"],
   extensions: ["extraCommon", "extraSections"],
@@ -165,7 +176,9 @@ async function focusInvalid(fields: Record<string, string>): Promise<void> {
   tab.value = section.id;
   await nextTick();
   editorBody.value
-    ?.querySelector<HTMLElement>(".has-error :is(input, select, textarea), [aria-invalid=true]")
+    ?.querySelector<HTMLElement>(
+      ".has-error :is(input, select, textarea), [aria-invalid=true]",
+    )
     ?.focus();
 }
 
@@ -386,14 +399,18 @@ function navigateTabs(event: KeyboardEvent): void {
     <header class="editor-head">
       <div class="editor-title">
         <div class="row">
-          <h2 class="ellipsis" :title="draft.name">{{ draft.name || (isNew ? "新建连接" : "未命名连接") }}</h2>
+          <h2 class="ellipsis" :title="draft.name">
+            {{ draft.name || (isNew ? "新建连接" : "未命名连接") }}
+          </h2>
           <StatusBadge :state="runtime.state" compact />
           <span v-if="active && pendingRestart" class="badge badge-warn">
             <TriangleAlert :size="11" /> 配置待重启生效
           </span>
           <span v-if="dirty" class="dirty-mark">未保存</span>
         </div>
-        <p class="mono small" :title="draft.server">{{ draft.server || "等待填写服务端地址" }}</p>
+        <p class="mono small" :title="draft.server">
+          {{ draft.server || "等待填写服务端地址" }}
+        </p>
       </div>
       <div class="editor-actions">
         <button
@@ -411,7 +428,7 @@ function navigateTabs(event: KeyboardEvent): void {
           <button
             class="btn btn-secondary btn-sm"
             type="button"
-            :disabled="actionBusy"
+            :disabled="processLocked"
             @click="emit('stop')"
           >
             <span v-if="actionBusy" class="spinner" />
@@ -421,7 +438,7 @@ function navigateTabs(event: KeyboardEvent): void {
           <button
             class="btn btn-ghost btn-sm"
             type="button"
-            :disabled="actionBusy"
+            :disabled="processLocked"
             @click="emit('restart')"
           >
             <RotateCw :size="13" /> 重启
@@ -457,10 +474,11 @@ function navigateTabs(event: KeyboardEvent): void {
 
     <div v-if="statusError && runtime.state === 'error'" class="status-error">
       <TriangleAlert :size="14" />
-      <span class="ellipsis">{{ statusError }}</span>
+      <span class="ellipsis" :title="statusError">{{ statusError }}</span>
       <button
         class="btn btn-ghost btn-sm"
         type="button"
+        :disabled="processLocked"
         @click="emit('restart')"
       >
         重试
@@ -478,7 +496,9 @@ function navigateTabs(event: KeyboardEvent): void {
         :key="section.id"
         :id="'profile-tab-' + section.id"
         :aria-selected="tab === section.id"
-        :aria-controls="tab === section.id ? 'profile-panel-' + section.id : undefined"
+        :aria-controls="
+          tab === section.id ? 'profile-panel-' + section.id : undefined
+        "
         :tabindex="tab === section.id ? 0 : -1"
         role="tab"
         type="button"
@@ -487,7 +507,11 @@ function navigateTabs(event: KeyboardEvent): void {
         @click="tab = section.id"
       >
         {{ section.label }}
-        <span v-if="tabHasError(section.id)" class="tab-error-dot" aria-label="包含未完善项" />
+        <span
+          v-if="tabHasError(section.id)"
+          class="tab-error-dot"
+          aria-label="包含未完善项"
+        />
       </button>
     </nav>
 
@@ -531,15 +555,17 @@ function navigateTabs(event: KeyboardEvent): void {
             html-for="pf-type"
             hint="默认选 auto 自动协商；若服务端固定协议，请按管理台提示选择。"
           >
-              <select
-                id="pf-type"
-                v-model="draft.connType"
-                class="select"
-                required
-                :aria-invalid="errors.connType ? 'true' : 'false'"
-                :aria-describedby="errors.connType ? 'pf-type-error' : 'pf-type-hint'"
-                @blur="touch('connType')"
-              >
+            <select
+              id="pf-type"
+              v-model="draft.connType"
+              class="select"
+              required
+              :aria-invalid="errors.connType ? 'true' : 'false'"
+              :aria-describedby="
+                errors.connType ? 'pf-type-error' : 'pf-type-hint'
+              "
+              @blur="touch('connType')"
+            >
               <option value="auto">自动协商（auto）</option>
               <option value="tcp">TCP</option>
               <option value="tls">TLS</option>
@@ -570,7 +596,11 @@ function navigateTabs(event: KeyboardEvent): void {
                 v-model="draft.subprotocol"
                 class="input mono"
                 :aria-invalid="errors.subprotocol ? 'true' : 'false'"
-                :aria-describedby="errors.subprotocol ? 'pf-subprotocol-error' : 'pf-subprotocol-hint'"
+                :aria-describedby="
+                  errors.subprotocol
+                    ? 'pf-subprotocol-error'
+                    : 'pf-subprotocol-hint'
+                "
                 placeholder="binary"
                 spellcheck="false"
               />
@@ -589,7 +619,9 @@ function navigateTabs(event: KeyboardEvent): void {
                   v-model="draft.admitKey"
                   class="input mono"
                   :aria-invalid="errors.admitKey ? 'true' : 'false'"
-                  :aria-describedby="errors.admitKey ? 'pf-admitkey-error' : 'pf-admitkey-hint'"
+                  :aria-describedby="
+                    errors.admitKey ? 'pf-admitkey-error' : 'pf-admitkey-hint'
+                  "
                   :type="revealAdmitKey ? 'text' : 'password'"
                   autocomplete="new-password"
                   spellcheck="false"
@@ -622,7 +654,9 @@ function navigateTabs(event: KeyboardEvent): void {
               class="input mono"
               required
               :aria-invalid="errors.server ? 'true' : 'false'"
-              :aria-describedby="errors.server ? 'pf-server-error' : 'pf-server-hint'"
+              :aria-describedby="
+                errors.server ? 'pf-server-error' : 'pf-server-hint'
+              "
               placeholder="nps.example.com:8024"
               spellcheck="false"
               @blur="touch('server')"
@@ -643,7 +677,9 @@ function navigateTabs(event: KeyboardEvent): void {
                 class="input mono"
                 required
                 :aria-invalid="errors.vkey ? 'true' : 'false'"
-                :aria-describedby="errors.vkey ? 'pf-vkey-error' : 'pf-vkey-hint'"
+                :aria-describedby="
+                  errors.vkey ? 'pf-vkey-error' : 'pf-vkey-hint'
+                "
                 :type="revealKey ? 'text' : 'password'"
                 placeholder="从 NPS 客户端页面复制"
                 spellcheck="false"
@@ -670,7 +706,11 @@ function navigateTabs(event: KeyboardEvent): void {
               maxlength="120"
             />
           </FormField>
-          <FormField label="日志等级" html-for="pf-log" :error="errors.logLevel">
+          <FormField
+            label="日志等级"
+            html-for="pf-log"
+            :error="errors.logLevel"
+          >
             <select id="pf-log" v-model="draft.logLevel" class="select">
               <option value="debug">debug — 调试细节</option>
               <option value="info">info — 推荐</option>
@@ -696,13 +736,12 @@ function navigateTabs(event: KeyboardEvent): void {
               @click.stop
             />
           </div>
-          <div
-            class="switch-row"
-            @click="autoStartModel = !autoStartModel"
-          >
+          <div class="switch-row" @click="autoStartModel = !autoStartModel">
             <span>
               <strong>随应用启动</strong>
-              <small id="desc-pf-autostart">打开 NPC GUI 时自动启动此档案</small>
+              <small id="desc-pf-autostart"
+                >打开 NPC GUI 时自动启动此档案</small
+              >
             </span>
             <ToggleSwitch
               v-model="autoStartModel"
@@ -757,7 +796,9 @@ function navigateTabs(event: KeyboardEvent): void {
               v-model="draft.localIp"
               class="input mono"
               :aria-invalid="errors.localIp ? 'true' : 'false'"
-              :aria-describedby="errors.localIp ? 'pf-localip-error' : 'pf-localip-hint'"
+              :aria-describedby="
+                errors.localIp ? 'pf-localip-error' : 'pf-localip-hint'
+              "
               placeholder="192.168.1.20"
               spellcheck="false"
             />
@@ -795,7 +836,9 @@ function navigateTabs(event: KeyboardEvent): void {
               min="0"
               max="1440"
               :aria-invalid="errors.ntpInterval ? 'true' : 'false'"
-              :aria-describedby="errors.ntpInterval ? 'pf-ntp-int-error' : 'pf-ntp-int-hint'"
+              :aria-describedby="
+                errors.ntpInterval ? 'pf-ntp-int-error' : 'pf-ntp-int-hint'
+              "
             />
           </FormField>
           <FormField
@@ -813,7 +856,11 @@ function navigateTabs(event: KeyboardEvent): void {
               min="0"
               max="86400"
               :aria-invalid="errors.disconnectTimeout ? 'true' : 'false'"
-              :aria-describedby="errors.disconnectTimeout ? 'pf-timeout-error' : 'pf-timeout-hint'"
+              :aria-describedby="
+                errors.disconnectTimeout
+                  ? 'pf-timeout-error'
+                  : 'pf-timeout-hint'
+              "
             />
           </FormField>
         </div>
@@ -838,7 +885,9 @@ function navigateTabs(event: KeyboardEvent): void {
             <div class="switch-row" @click="cryptModel = !cryptModel">
               <span
                 ><strong>加密传输</strong
-                ><small id="desc-pf-crypt">开启传输加密，推荐公网环境使用</small></span
+                ><small id="desc-pf-crypt"
+                  >开启传输加密，推荐公网环境使用</small
+                ></span
               >
               <ToggleSwitch
                 v-model="cryptModel"
@@ -850,7 +899,9 @@ function navigateTabs(event: KeyboardEvent): void {
             <div class="switch-row" @click="compressModel = !compressModel">
               <span
                 ><strong>压缩传输</strong
-                ><small id="desc-pf-compress">开启传输压缩以节省带宽，略增 CPU 占用</small></span
+                ><small id="desc-pf-compress"
+                  >开启传输压缩以节省带宽，略增 CPU 占用</small
+                ></span
               >
               <ToggleSwitch
                 v-model="compressModel"
@@ -862,7 +913,9 @@ function navigateTabs(event: KeyboardEvent): void {
             <div class="switch-row" @click="skipVerifyModel = !skipVerifyModel">
               <span
                 ><strong>跳过 TLS 校验</strong
-                ><small id="desc-pf-skipverify">仅用于自签服务端，存在中间人风险</small></span
+                ><small id="desc-pf-skipverify"
+                  >仅用于自签服务端，存在中间人风险</small
+                ></span
               >
               <ToggleSwitch
                 v-model="skipVerifyModel"
@@ -874,7 +927,9 @@ function navigateTabs(event: KeyboardEvent): void {
             <div class="switch-row" @click="disableP2pModel = !disableP2pModel">
               <span
                 ><strong>禁用 P2P</strong
-                ><small id="desc-pf-nop2p">强制所有流量走服务端中转</small></span
+                ><small id="desc-pf-nop2p"
+                  >强制所有流量走服务端中转</small
+                ></span
               >
               <ToggleSwitch
                 v-model="disableP2pModel"
@@ -886,13 +941,12 @@ function navigateTabs(event: KeyboardEvent): void {
           </div>
 
           <div class="protocol-row">
-            <div
-              class="switch-row compact-row"
-              @click="protoAuto = !protoAuto"
-            >
+            <div class="switch-row compact-row" @click="protoAuto = !protoAuto">
               <span
                 ><strong>跟随 npc 默认协议</strong
-                ><small id="desc-pf-proto">一般不需要修改，仅旧版服务端握手不兼容时指定（0–32）</small></span
+                ><small id="desc-pf-proto"
+                  >一般不需要修改，仅旧版服务端握手不兼容时指定（0–32）</small
+                ></span
               >
               <ToggleSwitch
                 v-model="protoAuto"
@@ -910,10 +964,19 @@ function navigateTabs(event: KeyboardEvent): void {
               max="32"
               aria-label="协议版本"
               :aria-invalid="errors.protoVersion ? 'true' : 'false'"
-              :aria-describedby="errors.protoVersion ? 'pf-protocol-error' : undefined"
+              :aria-describedby="
+                errors.protoVersion ? 'pf-protocol-error' : undefined
+              "
             />
           </div>
-          <p v-if="errors.protoVersion && !protoAuto" id="pf-protocol-error" class="error-text" role="alert">{{ errors.protoVersion }}</p>
+          <p
+            v-if="errors.protoVersion && !protoAuto"
+            id="pf-protocol-error"
+            class="error-text"
+            role="alert"
+          >
+            {{ errors.protoVersion }}
+          </p>
         </div>
 
         <div class="sub-group">
@@ -985,7 +1048,11 @@ function navigateTabs(event: KeyboardEvent): void {
         <div class="sub-group">
           <h4 class="sub-group-title">代理认证与调试</h4>
           <div class="field-grid">
-            <FormField label="socks / web 用户名" optional html-for="pf-webuser">
+            <FormField
+              label="socks / web 用户名"
+              optional
+              html-for="pf-webuser"
+            >
               <input
                 id="pf-webuser"
                 v-model="draft.webUsername"
@@ -1015,7 +1082,11 @@ function navigateTabs(event: KeyboardEvent): void {
                 </button>
               </div>
             </FormField>
-            <FormField label="Basic 认证用户名" optional html-for="pf-basicuser">
+            <FormField
+              label="Basic 认证用户名"
+              optional
+              html-for="pf-basicuser"
+            >
               <input
                 id="pf-basicuser"
                 v-model="draft.basicUsername"
@@ -1103,11 +1174,7 @@ function navigateTabs(event: KeyboardEvent): void {
             v-model="selectedSnippet"
             class="select snippet-select"
           >
-            <option
-              v-for="(snippet, key) in snippets"
-              :key="key"
-              :value="key"
-            >
+            <option v-for="(snippet, key) in snippets" :key="key" :value="key">
               {{ snippet.label }}
             </option>
           </select>
@@ -1123,9 +1190,13 @@ function navigateTabs(event: KeyboardEvent): void {
         <details class="ini-help">
           <summary>INI 段落语法参考</summary>
           <p>
-            每个段落以 <code>[隧道名]</code> 开头，后跟 <code>key=value</code>。禁止定义
+            每个段落以 <code>[隧道名]</code> 开头，后跟
+            <code>key=value</code>。禁止定义
             <code>[common]</code> 或重复段落名；常见模式包括
-            <code>mode=tcp</code>、<code>mode=udp</code>、<code>mode=socks5</code>、<code>mode=p2p</code>
+            <code>mode=tcp</code
+            >、<code>mode=udp</code>、<code>mode=socks5</code>、<code
+              >mode=p2p</code
+            >
             和 <code>mode=file</code>。
           </p>
         </details>
@@ -1660,7 +1731,7 @@ function navigateTabs(event: KeyboardEvent): void {
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1190px) {
   .editor-head {
     flex-direction: column;
     gap: 12px;
@@ -1690,6 +1761,11 @@ function navigateTabs(event: KeyboardEvent): void {
 }
 
 @media (max-width: 420px) {
+  .editor-actions .btn {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+
   .tab {
     padding-inline: 7px;
   }

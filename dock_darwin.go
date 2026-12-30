@@ -20,6 +20,33 @@ static void npcActivateApp(void) {
 #pragma clang diagnostic pop
 }
 
+static void npcPlacePanel(void) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSPoint pointer = [NSEvent mouseLocation];
+		NSScreen *target = [NSScreen mainScreen];
+		for (NSScreen *screen in [NSScreen screens]) {
+			if (NSPointInRect(pointer, screen.frame)) {
+				target = screen;
+				break;
+			}
+		}
+		NSRect area = NSInsetRect(target.visibleFrame, 6, 6);
+		for (NSWindow *window in [NSApp windows]) {
+			if (![window.title isEqualToString:@"NPC GUI · 连接面板"]) continue;
+			CGFloat left = pointer.x - NSWidth(window.frame) / 2;
+			left = MAX(NSMinX(area), MIN(left, NSMaxX(area) - NSWidth(window.frame)));
+			[window setFrameTopLeftPoint:NSMakePoint(left, NSMaxY(area))];
+			[window setHasShadow:YES];
+			[window.contentView setWantsLayer:YES];
+			window.contentView.layer.cornerRadius = 14;
+			window.contentView.layer.masksToBounds = YES;
+			[window setOpaque:NO];
+			[window setBackgroundColor:[NSColor clearColor]];
+			break;
+		}
+	});
+}
+
 static void npcSetDockVisible(bool visible) {
 	if (NSApp == nil) {
 		return;
@@ -145,7 +172,10 @@ static void npcWakeQuit(void) {
 */
 import "C"
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 var (
 	reopenMu         sync.RWMutex
@@ -172,6 +202,10 @@ func npcOnAppTerminate() {
 	if fn != nil {
 		go fn()
 	}
+}
+
+func positionPanel(_ context.Context, _, _ int) {
+	C.npcPlacePanel()
 }
 
 func setDockVisible(visible bool) {

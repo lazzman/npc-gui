@@ -43,7 +43,11 @@ async function mountLogsView(entries: LogEntry[] = [], stubConsole = true) {
     history: createMemoryHistory(),
     routes: [
       { path: "/logs", name: "logs", component: LogsView },
-      { path: "/profiles", name: "profiles", component: { template: "<div/>" } },
+      {
+        path: "/profiles",
+        name: "profiles",
+        component: { template: "<div/>" },
+      },
     ],
   });
   await router.push("/logs?profile=p1");
@@ -60,6 +64,20 @@ async function mountLogsView(entries: LogEntry[] = [], stubConsole = true) {
 }
 
 describe("LogsView restart concurrency lock", () => {
+  it("keeps the restart action unavailable until the process transition finishes", async () => {
+    const { wrapper, runtimes } = await mountLogsView();
+    const restart = vi.spyOn(backend, "restartProfile");
+    const runtime = { profileId: "p1", reconnects: 0, pendingRestart: false };
+    for (const state of ["starting", "stopping"] as const) {
+      runtimes.upsert({ ...runtime, state });
+      await flushPromises();
+      const button = wrapper.findAll(".page-actions button")[1];
+      expect(button.attributes("disabled")).toBeDefined();
+      await button.trigger("click");
+    }
+    expect(restart).not.toHaveBeenCalled();
+  });
+
   it("deduplicates concurrent restart clicks via runtimes busy lock and releases on completion", async () => {
     const { wrapper, runtimes } = await mountLogsView();
     let resolveRestart!: (res: OperationResult) => void;
@@ -113,10 +131,34 @@ describe("LogsView virtualized search, regex, and jump controls", () => {
   it("supports regex search, IME-safe Enter match navigation, filter toggle, and error jumping", async () => {
     const sample: LogEntry[] = [
       { profileId: "p1", seq: 1, time: 1000, level: "info", text: "boot ok" },
-      { profileId: "p1", seq: 2, time: 2000, level: "warn", text: "Retry #1 Timeout" },
-      { profileId: "p1", seq: 3, time: 3000, level: "error", text: "dial tcp timeout" },
-      { profileId: "p1", seq: 4, time: 4000, level: "info", text: "reconnected" },
-      { profileId: "p1", seq: 5, time: 5000, level: "error", text: "auth rejected" },
+      {
+        profileId: "p1",
+        seq: 2,
+        time: 2000,
+        level: "warn",
+        text: "Retry #1 Timeout",
+      },
+      {
+        profileId: "p1",
+        seq: 3,
+        time: 3000,
+        level: "error",
+        text: "dial tcp timeout",
+      },
+      {
+        profileId: "p1",
+        seq: 4,
+        time: 4000,
+        level: "info",
+        text: "reconnected",
+      },
+      {
+        profileId: "p1",
+        seq: 5,
+        time: 5000,
+        level: "error",
+        text: "auth rejected",
+      },
     ];
     const { wrapper } = await mountLogsView(sample, false);
 
@@ -148,7 +190,9 @@ describe("LogsView virtualized search, regex, and jump controls", () => {
     await filterBtn.trigger("click");
 
     // Invalid regex displays inline alert without throwing
-    const regexBtn = wrapper.findAll(".flag-btn").find((b) => b.text() === ".*")!;
+    const regexBtn = wrapper
+      .findAll(".flag-btn")
+      .find((b) => b.text() === ".*")!;
     await regexBtn.trigger("click");
     await searchInput.setValue("[invalid");
     expect(wrapper.find(".regex-error-tip").exists()).toBe(true);

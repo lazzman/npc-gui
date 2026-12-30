@@ -1,18 +1,26 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, nextTick, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import {
+  connectionFilter,
+  connectionFilters,
+  connectionTone,
+  hasActiveProcess,
+  isTransitioning,
+  matchesConnectionFilter,
+} from "@/lib/connection-filter";
 import {
   ArrowRight,
   Cable,
   CheckCircle2,
   Download,
-  Pencil,
+  Search,
   Plus,
-  Power,
+  ScanLine,
   RefreshCw,
   RotateCw,
   ShieldAlert,
-  Square,
+  Server,
   TerminalSquare,
   TriangleAlert,
   X,
@@ -22,8 +30,8 @@ import { useProfilesStore } from "@/stores/profiles";
 import { useRuntimesStore } from "@/stores/runtimes";
 import { useLogsStore } from "@/stores/logs";
 import { useNow } from "@/composables/useNow";
+import { useSearchShortcut } from "@/composables/useSearchShortcut";
 import {
-  activeState,
   connTypeLabel,
   errorRecoveryHint,
   formatBytes,
@@ -36,13 +44,13 @@ import {
   isErrorLevel,
   levelLabel,
   relativeTime,
+  stateLabel,
 } from "@/lib/format";
 import { backend, errorMessage } from "@/lib/backend";
 import type { Profile, RuntimeInfo } from "@/lib/types";
 import ProfileCard from "@/components/profiles/ProfileCard.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import ProgressBar from "@/components/ui/ProgressBar.vue";
-import StatusBadge from "@/components/ui/StatusBadge.vue";
 import ModalDialog from "@/components/ui/ModalDialog.vue";
 import CommandImport from "@/components/profiles/CommandImport.vue";
 
@@ -56,8 +64,21 @@ const stopAllOpen = ref(false);
 const applyUpdateOpen = ref(false);
 const applyBackendRequiresStop = ref(false);
 const globalBusy = ref(false);
-const statusFilter = ref<"all" | "online" | "pending" | "error" | "stopped">("all");
-const inspectedId = ref<string>("");
+const route = useRoute();
+const query = ref("");
+const searchInput = ref<HTMLInputElement | null>(null);
+const clearSearch = useSearchShortcut(searchInput, () => {
+  query.value = "";
+});
+const statusFilter = computed(() => connectionFilter(route.query.status));
+const filtered = computed(
+  () => statusFilter.value !== "all" || !!query.value.trim(),
+);
+const statusLabel = computed(
+  () => connectionFilters.find(({ key }) => key === statusFilter.value)?.label,
+);
+const inspectedId = ref(profiles.selectedId);
+const listEl = ref<HTMLElement | null>(null);
 const inspectorEl = ref<HTMLElement | null>(null);
 const dismissedUpdate = ref(
   typeof window !== "undefined"
@@ -65,104 +86,80 @@ const dismissedUpdate = ref(
     : "",
 );
 
-const sorted = computed<{ profile: Profile; runtime: RuntimeInfo }[]>(() => {
-  return [...profiles.items]
+const visibleConnections = computed<
+  { profile: Profile; runtime: RuntimeInfo }[]
+>(() => {
+  const term = query.value.trim().toLowerCase();
+  return profiles.items
     .map((profile) => ({ profile, runtime: runtimes.get(profile.id) }))
-    .filter(({ runtime }) => {
-      if (statusFilter.value === "online") return runtime.state === "online";
-      if (statusFilter.value === "pending") {
-        return activeState(runtime.state) && runtime.state !== "online";
-      }
-      if (statusFilter.value === "error") return runtime.state === "error";
-      if (statusFilter.value === "stopped") {
-        return !activeState(runtime.state) && runtime.state !== "error";
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      const ar = activeState(a.runtime.state) ? 0 : 1;
-      const br = activeState(b.runtime.state) ? 0 : 1;
-      if (ar !== br) return ar - br;
-      return b.profile.updatedAt - a.profile.updatedAt;
-    });
+    .filter(
+      ({ profile, runtime }) =>
+        matchesConnectionFilter(runtime.state, statusFilter.value) &&
+        (!term ||
+          [
+            profile.name,
+            profile.server,
+            profile.remark,
+            connTypeLabel(profile.connType),
+          ].some((field) => field?.toLowerCase().includes(term))),
+    );
 });
 
+const inspected = computed(
+  () =>
+    visibleConnections.value.find(
+      ({ profile }) => profile.id === inspectedId.value,
+    ) ?? visibleConnections.value[0],
+);
+const inspectedLogs = computed(() =>
+  inspected.value ? logs.get(inspected.value.profile.id).slice(-5) : [],
+);
+const alerts = computed(() => logs.alerts.slice(-6).reverse());
+const profileName = (id?: string) =>
+  profiles.items.find((profile) => profile.id === id)?.name || "未知连接";
+const canStart = computed(() =>
+  profiles.items.some((profile) => !hasActiveProcess(runtimes.get(profile.id))),
+);
+const batchLocked = computed(
+  () =>
+    globalBusy.value || profiles.items.some(({ id }) => runtimes.isBusy(id)),
+);
+
 watch(
-  sorted,
-  (list) => {
-    if (!list.length) {
-      inspectedId.value = "";
-      return;
+  () => route.query.id,
+  async (id) => {
+    if (typeof id !== "string" || route.name !== "dashboard") return;
+    query.value = "";
+    if (profiles.items.some((profile) => profile.id === id)) {
+      inspectedId.value = id;
+      profiles.select(id);
     }
-    if (!list.some((item) => item.profile.id === inspectedId.value)) {
-      inspectedId.value = list[0].profile.id;
-    }
+    await router.replace({ name: "dashboard" });
+    await nextTick();
+    listEl.value
+      ?.querySelector(".is-selected")
+      ?.scrollIntoView?.({ block: "nearest" });
   },
   { immediate: true },
 );
 
-const inspected = computed(() => {
-  if (!sorted.value.length) return null;
-  return (
-    sorted.value.find((item) => item.profile.id === inspectedId.value) ??
-    sorted.value[0]
-  );
-});
-
-const inspectedLogs = computed(() => {
-  if (!inspected.value) return [];
-  return logs.get(inspected.value.profile.id).slice(-5);
-});
-
-const activeProtocols = computed(() => {
-  const seen = new Set<string>();
-  const list: { key: string; label: string }[] = [];
-  for (const p of profiles.items) {
-    const key = (p.connType || "auto").toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    list.push({ key, label: connTypeLabel(p.connType) });
-  }
-  return list;
-});
-
-const alerts = computed(() => logs.alerts.slice(-6).reverse());
-const profileName = (id?: string) =>
-  profiles.items.find((p) => p.id === id)?.name || "未知连接";
-
-const firstErrorProfile = computed(
-  () =>
-    profiles.items.find((p) => runtimes.get(p.id).state === "error") ?? null,
-);
-
-const stoppedCount = computed(
-  () =>
-    profiles.items.filter((p) => {
-      const state = runtimes.get(p.id).state;
-      return state === "stopped" || (!activeState(state) && state !== "error");
-    }).length,
-);
-
-const paddedOnline = computed(() =>
-  String(runtimes.onlineCount).padStart(2, "0"),
-);
-const paddedTotal = computed(() =>
-  String(profiles.items.length).padStart(2, "0"),
+watch(
+  () => inspected.value?.profile.id,
+  () => {
+    if (inspectorEl.value) inspectorEl.value.scrollTop = 0;
+  },
 );
 
 function selectRow(profileId: string): void {
   inspectedId.value = profileId;
-  if (typeof window !== "undefined" && window.innerWidth <= 1140) {
-    inspectorEl.value?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
+  profiles.select(profileId);
+  if (window.innerWidth < 960)
+    inspectorEl.value?.scrollIntoView?.({ block: "start" });
 }
 
-function focusDiagnostic(): void {
-  if (runtimes.errorCount <= 0) return;
-  statusFilter.value = statusFilter.value === "error" ? "all" : "error";
-  if (firstErrorProfile.value) {
-    inspectedId.value = firstErrorProfile.value.id;
-  }
+function clearFilters(): void {
+  clearSearch();
+  void router.replace({ name: "dashboard" });
 }
 
 async function start(profile: Profile): Promise<void> {
@@ -205,7 +202,7 @@ async function restart(profile: Profile): Promise<void> {
 }
 
 async function startAll(): Promise<void> {
-  if (globalBusy.value) return;
+  if (batchLocked.value || !canStart.value) return;
   globalBusy.value = true;
   try {
     const results = await backend.startAll();
@@ -227,7 +224,7 @@ async function startAll(): Promise<void> {
 }
 
 function requestStopAll(): void {
-  if (globalBusy.value || runtimes.runningCount === 0) return;
+  if (batchLocked.value || runtimes.runningCount === 0) return;
   stopAllOpen.value = true;
 }
 
@@ -254,14 +251,13 @@ async function stopAll(): Promise<void> {
   }
 }
 
-function toggleFilter(next: "online" | "pending" | "error" | "stopped"): void {
-  statusFilter.value = statusFilter.value === next ? "all" : next;
-}
-
 function dismissUpdateBanner(): void {
   dismissedUpdate.value = updateLabel.value || "1";
   if (typeof window !== "undefined") {
-    window.sessionStorage.setItem("npc_dismissed_update", dismissedUpdate.value);
+    window.sessionStorage.setItem(
+      "npc_dismissed_update",
+      dismissedUpdate.value,
+    );
   }
 }
 
@@ -271,10 +267,12 @@ function edit(profile: Profile): void {
 }
 
 function openLogs(profile: Profile): void {
+  profiles.select(profile.id);
   void router.push({ name: "logs", query: { profile: profile.id } });
 }
 
 function openErrorLogs(profile: Profile): void {
+  profiles.select(profile.id);
   void router.push({
     name: "logs",
     query: { profile: profile.id, level: "error" },
@@ -295,10 +293,6 @@ function openAlertLogs(entry: { profileId?: string; level: string }): void {
 function newProfile(): void {
   profiles.select("");
   void router.push({ name: "profiles", query: { new: "1" } });
-}
-
-function lastLogFor(id: string) {
-  return logs.get(id).slice(-1)[0];
 }
 
 const updateLabel = computed(
@@ -387,114 +381,42 @@ async function confirmApplyUpdate(): Promise<void> {
 </script>
 
 <template>
-  <div class="dashboard-shell">
-    <section
-      v-if="profiles.items.length"
-      class="headline-band"
-      aria-label="连接运行状态概览"
-    >
-      <div class="headline-inner">
-        <div class="hero-metric">
-          <div class="metric-caption">运行中通道</div>
-          <div class="big-num mono">
-            {{ paddedOnline }}<span>/ {{ paddedTotal }} 节点在线</span>
-          </div>
-          <div class="filter-strip" role="group" aria-label="按状态筛选连接">
+  <div
+    class="dashboard-shell"
+    :class="{ 'has-connections': profiles.items.length }"
+  >
+    <div class="dashboard-list">
+      <header class="dashboard-bar">
+        <h1>
+          <span>总览</span><span class="divider-mark" aria-hidden="true">/</span
+          >{{ statusLabel }}
+        </h1>
+        <div v-if="profiles.items.length" class="row grow tools">
+          <div class="search-field">
+            <label for="connection-search" class="search-icon">
+              <Search :size="15" aria-hidden="true" />
+            </label>
+            <input
+              id="connection-search"
+              ref="searchInput"
+              v-model="query"
+              type="search"
+              aria-label="搜索连接"
+              aria-keyshortcuts="/ Meta+f Control+f"
+              placeholder="搜索连接…"
+            />
             <button
-              class="filter-tab"
-              :class="{ active: statusFilter === 'all' }"
-              :aria-pressed="statusFilter === 'all'"
+              v-if="query"
               type="button"
-              @click="statusFilter = 'all'"
+              class="clear-search"
+              aria-label="清空搜索"
+              @click="clearSearch"
             >
-              全部 {{ profiles.items.length }}
-            </button>
-            <button
-              class="filter-tab"
-              :class="{ active: statusFilter === 'online' }"
-              :aria-pressed="statusFilter === 'online'"
-              type="button"
-              @click="toggleFilter('online')"
-            >
-              在线 {{ runtimes.onlineCount }}
-            </button>
-            <button
-              v-if="runtimes.pendingCount > 0"
-              class="filter-tab"
-              :class="{ active: statusFilter === 'pending' }"
-              :aria-pressed="statusFilter === 'pending'"
-              type="button"
-              @click="toggleFilter('pending')"
-            >
-              连接中 {{ runtimes.pendingCount }}
-            </button>
-            <button
-              v-if="runtimes.errorCount > 0"
-              class="filter-tab is-err"
-              :class="{ active: statusFilter === 'error' }"
-              :aria-pressed="statusFilter === 'error'"
-              type="button"
-              @click="toggleFilter('error')"
-            >
-              异常 {{ runtimes.errorCount }}
-            </button>
-            <button
-              v-if="stoppedCount > 0"
-              class="filter-tab"
-              :class="{ active: statusFilter === 'stopped' }"
-              :aria-pressed="statusFilter === 'stopped'"
-              type="button"
-              @click="toggleFilter('stopped')"
-            >
-              已停止 {{ stoppedCount }}
+              <X :size="14" aria-hidden="true" />
             </button>
           </div>
-        </div>
-
-        <button
-          class="band-col band-col-btn"
-          type="button"
-          :disabled="runtimes.errorCount === 0"
-          :title="runtimes.errorCount > 0 ? '点击筛选异常连接' : undefined"
-          @click="focusDiagnostic"
-        >
-          <span class="metric-caption">异常诊断</span>
-          <span v-if="runtimes.errorCount > 0" class="band-val is-err">
-            {{ runtimes.errorCount }} 项待处理
-          </span>
-          <span v-else class="band-val is-ok">全部通道稳定</span>
-          <span class="band-meta ellipsis">
-            {{
-              firstErrorProfile
-                ? firstErrorProfile.name +
-                  " · " +
-                  errorRecoveryHint(runtimes.get(firstErrorProfile.id).lastError)
-                : "进程隔离运行，无阻塞告警"
-            }}
-          </span>
-        </button>
-
-        <button
-          class="band-col band-col-btn"
-          type="button"
-          title="前往设置查看或更新 npc 核心"
-          @click="router.push('/settings')"
-        >
-          <span class="metric-caption">本地内核</span>
-          <span
-            class="band-val mono"
-            :class="app.binary ? 'is-ok' : 'is-err'"
-          >
-            {{ app.binary?.version ? "v" + app.binary.version : "未配置" }}
-          </span>
-          <span class="band-meta mono">
-            {{ runtimes.runningCount }} 运行进程 · 累计重连 {{ runtimes.reconnects }}
-          </span>
-        </button>
-
-        <div class="band-actions">
           <button
-            class="btn btn-ghost btn-icon"
+            class="btn btn-ghost btn-icon btn-sm"
             type="button"
             :disabled="app.refreshing"
             aria-label="刷新全部连接状态"
@@ -503,54 +425,29 @@ async function confirmApplyUpdate(): Promise<void> {
           >
             <RefreshCw :size="15" :class="{ 'spin-anim': app.refreshing }" />
           </button>
-          <button
-            class="btn btn-secondary"
-            type="button"
-            :disabled="globalBusy || runtimes.runningCount === 0"
-            :title="
-              runtimes.runningCount === 0
-                ? '当前没有运行中的连接'
-                : '停止全部正在运行的连接'
-            "
-            @click="requestStopAll"
-          >
-            <span v-if="globalBusy" class="spinner" />
-            <Square v-else :size="13" /> 全部停止
-          </button>
-          <button
-            class="btn btn-primary"
-            type="button"
-            :disabled="globalBusy || (stoppedCount === 0 && runtimes.errorCount === 0)"
-            :title="
-              stoppedCount === 0 && runtimes.errorCount === 0
-                ? '全部连接已在运行'
-                : '启动所有未运行的连接'
-            "
-            @click="startAll"
-          >
-            <span v-if="globalBusy" class="spinner" />
-            <Power v-else :size="14" /> 全部启动
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <div class="page dashboard-body">
-      <header v-if="!profiles.items.length" class="page-header">
-        <div>
-          <h1 class="page-title">添加第一个连接</h1>
-          <p class="page-subtitle">
-            从 NPS 启动命令一键导入配置，也可以手动填写连接参数。
-          </p>
-        </div>
-        <div class="page-actions">
-          <button class="btn btn-primary" type="button" @click="newProfile">
-            <Plus :size="14" /> 手动新建
-          </button>
         </div>
       </header>
-
-      <div v-if="profiles.items.length && !app.binary" class="banner banner-warn">
+      <nav
+        v-if="profiles.items.length"
+        class="compact-filters"
+        aria-label="按状态筛选连接"
+      >
+        <RouterLink
+          v-for="filter in connectionFilters"
+          :key="filter.key"
+          :to="{
+            name: 'dashboard',
+            query: filter.key === 'all' ? {} : { status: filter.key },
+          }"
+          :class="{ active: statusFilter === filter.key }"
+          :aria-current="statusFilter === filter.key ? 'true' : 'false'"
+          >{{ filter.label }}</RouterLink
+        >
+      </nav>
+      <div
+        v-if="profiles.items.length && !app.binary"
+        class="banner banner-warn"
+      >
         <ShieldAlert :size="17" />
         <div class="banner-copy">
           <strong>尚未配置 npc 二进制</strong>
@@ -564,7 +461,137 @@ async function confirmApplyUpdate(): Promise<void> {
           前往设置 <ArrowRight :size="13" />
         </button>
       </div>
-
+      <div v-if="app.warnings.length" class="banner banner-warn">
+        <TriangleAlert :size="17" />
+        <div class="banner-copy">
+          <strong>有需要留意的本地状态</strong>
+          <p v-for="warning in app.warnings.slice(0, 2)" :key="warning">
+            {{ warning }}
+          </p>
+        </div>
+      </div>
+      <template v-if="profiles.items.length">
+        <section ref="listEl" class="connection-list" aria-label="连接清单">
+          <ProfileCard
+            v-for="{ profile, runtime } in visibleConnections"
+            :key="profile.id"
+            :profile="profile"
+            :runtime="runtime"
+            :now="now"
+            :selected="inspected?.profile.id === profile.id"
+            :busy="globalBusy || runtimes.isBusy(profile.id)"
+            @select="selectRow(profile.id)"
+            @start="start(profile)"
+            @stop="stop(profile)"
+            @restart="restart(profile)"
+            @edit="edit(profile)"
+          />
+          <EmptyState
+            v-if="!visibleConnections.length"
+            title="没有符合条件的连接"
+            description="试试其他名称、服务器或连接状态。"
+          >
+            <template #icon><Cable :size="22" /></template>
+            <template #actions
+              ><button
+                class="btn btn-secondary btn-sm"
+                type="button"
+                @click="clearFilters"
+              >
+                显示全部连接
+              </button></template
+            >
+          </EmptyState>
+          <div class="list-footer">
+            <span>
+              <template v-if="filtered">全部连接 · </template>
+              {{ runtimes.onlineCount }} 个在线，{{ runtimes.errorCount }}
+              个异常
+            </span>
+            <div class="row">
+              <button
+                class="text-link"
+                type="button"
+                :disabled="batchLocked || !canStart"
+                title="启动所有未运行的连接，不受筛选影响"
+                @click="startAll"
+              >
+                全部启动
+              </button>
+              <button
+                class="text-link"
+                type="button"
+                :disabled="batchLocked || !runtimes.runningCount"
+                title="停止所有运行中的连接，不受筛选影响"
+                @click="requestStopAll"
+              >
+                全部停止
+              </button>
+            </div>
+          </div>
+        </section>
+        <div class="list-actions">
+          <span role="status">{{ visibleConnections.length }} 个连接</span>
+          <div class="row wrap">
+            <button
+              class="btn btn-secondary btn-sm"
+              type="button"
+              :disabled="profiles.importCommitInFlight"
+              @click="profiles.requestImportDialog"
+            >
+              <ScanLine :size="14" /> 导入命令
+            </button>
+            <button
+              class="btn btn-primary btn-sm"
+              type="button"
+              @click="newProfile"
+            >
+              <Plus :size="14" /> 新建连接
+            </button>
+          </div>
+        </div>
+        <details v-if="alerts.length" class="activity-section">
+          <summary>最近异常事件 · {{ alerts.length }}</summary>
+          <div class="activity-list">
+            <button
+              v-for="entry in alerts"
+              :key="entry.profileId + ':' + entry.seq"
+              class="activity-item"
+              type="button"
+              @click="openAlertLogs(entry)"
+            >
+              <span class="activity-level" :class="'level-' + entry.level">
+                {{ levelLabel(entry.level) }}
+              </span>
+              <span class="activity-name">{{
+                profileName(entry.profileId)
+              }}</span>
+              <span class="activity-text ellipsis" :title="entry.text">{{
+                entry.text
+              }}</span>
+              <span
+                class="activity-time mono"
+                :title="formatDateTime(entry.time)"
+                >{{ relativeTime(entry.time, now) }}</span
+              >
+            </button>
+          </div>
+        </details>
+      </template>
+      <section v-else class="empty-import">
+        <div class="spread wrap">
+          <h2>添加第一个连接</h2>
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            @click="newProfile"
+          >
+            <Plus :size="14" /> 手动新建
+          </button>
+        </div>
+        <p class="muted">从 NPS 启动命令导入配置，也可以手动填写连接参数。</p>
+        <CommandImport @imported="app.refresh" />
+      </section>
       <div
         v-if="showUpdateBanner"
         class="banner"
@@ -577,10 +604,7 @@ async function confirmApplyUpdate(): Promise<void> {
         "
       >
         <div class="banner-mark" aria-hidden="true">
-          <CheckCircle2
-            v-if="updateBannerState === 'ready'"
-            :size="17"
-          />
+          <CheckCircle2 v-if="updateBannerState === 'ready'" :size="17" />
           <RotateCw
             v-else-if="updateBannerState === 'applying'"
             :size="17"
@@ -594,7 +618,11 @@ async function confirmApplyUpdate(): Promise<void> {
             <div class="banner-progress-head">
               <strong>
                 正在更新至 v{{ updateLabel }} ·
-                {{ updateCanceling ? "正在取消" : updateProgress?.stage || "下载更新" }}
+                {{
+                  updateCanceling
+                    ? "正在取消"
+                    : updateProgress?.stage || "下载更新"
+                }}
               </strong>
               <span class="mono banner-percent">
                 {{
@@ -634,14 +662,17 @@ async function confirmApplyUpdate(): Promise<void> {
 
           <template v-else-if="updateBannerState === 'ready'">
             <strong>v{{ updateLabel }} 已下载并校验完成</strong>
-            <p>
-              点击「重启并更新」即可完成安装并保留全部配置与日志。
-            </p>
+            <p>点击「重启并更新」即可完成安装并保留全部配置与日志。</p>
           </template>
 
           <template v-else-if="updateBannerState === 'applying'">
             <strong>正在应用 v{{ updateLabel }} 更新并准备重启…</strong>
-            <ProgressBar indeterminate tone="warn" :height="5" label="正在应用更新" />
+            <ProgressBar
+              indeterminate
+              tone="warn"
+              :height="5"
+              label="正在应用更新"
+            />
           </template>
 
           <template v-else>
@@ -703,14 +734,14 @@ async function confirmApplyUpdate(): Promise<void> {
           <template v-else-if="updateBannerState === 'available'">
             <button
               v-if="canDirectDownload"
-              class="btn btn-primary btn-sm"
+              class="btn btn-secondary btn-sm"
               type="button"
               @click="app.downloadUpdate"
             >
               <Download :size="13" aria-hidden="true" /> 立即更新
             </button>
             <button
-              class="btn btn-secondary btn-sm"
+              class="btn btn-ghost btn-sm"
               type="button"
               @click="router.push('/settings')"
             >
@@ -728,259 +759,150 @@ async function confirmApplyUpdate(): Promise<void> {
           </template>
         </div>
       </div>
-
-      <div v-if="app.warnings.length" class="banner banner-warn">
-        <TriangleAlert :size="17" />
-        <div class="banner-copy">
-          <strong>有需要留意的本地状态</strong>
-          <p v-for="warning in app.warnings.slice(0, 2)" :key="warning">
-            {{ warning }}
-          </p>
+      <footer class="dashboard-footer">
+        <button
+          type="button"
+          class="text-link ellipsis"
+          :title="app.appInfo?.dataDir"
+          @click="app.openDataDir"
+        >
+          数据目录
+        </button>
+        <span
+          >客户端 v{{ app.version }} · 上次刷新
+          {{ formatTime(app.lastRefreshedAt) }}</span
+        >
+      </footer>
+    </div>
+    <aside
+      v-if="profiles.items.length"
+      ref="inspectorEl"
+      class="inspector-area"
+      aria-label="连接详情"
+    >
+      <header class="dashboard-bar">
+        <strong>连接详情</strong>
+        <button
+          v-if="inspected"
+          class="text-link"
+          type="button"
+          @click="edit(inspected.profile)"
+        >
+          编辑配置
+        </button>
+      </header>
+      <template v-if="inspected">
+        <div class="inspector-title">
+          <Server :size="22" :stroke-width="1.6" aria-hidden="true" />
+          <h2 class="ellipsis" :title="inspected.profile.name">
+            {{ inspected.profile.name || "未命名连接" }}
+          </h2>
+          <span class="row small muted"
+            ><span
+              class="dot"
+              :class="connectionTone(inspected.runtime.state)"
+            />{{ stateLabel(inspected.runtime.state) }}</span
+          >
         </div>
-      </div>
-
-      <section v-if="!profiles.items.length" class="empty-import panel">
-        <aside class="empty-import-index">
-          <div class="empty-count mono">00</div>
-          <strong>尚未建立隧道档案</strong>
-          <p>
-            每条连接拥有独立的 npc 进程、配置文件与实时日志流，互不干扰。直接粘贴 NPS 管理台启动命令即可解析。
-          </p>
-        </aside>
-        <div class="empty-import-work">
-          <CommandImport @imported="app.refresh" />
-          <button class="btn btn-secondary" type="button" @click="newProfile">
-            <Plus :size="14" /> 手动填写连接
+        <div class="row wrap">
+          <button
+            v-if="hasActiveProcess(inspected.runtime)"
+            class="btn btn-secondary btn-sm"
+            type="button"
+            :disabled="
+              globalBusy ||
+              runtimes.isBusy(inspected.profile.id) ||
+              isTransitioning(inspected.runtime.state)
+            "
+            @click="restart(inspected.profile)"
+          >
+            <RotateCw :size="14" /> 重启
+          </button>
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            @click="openLogs(inspected.profile)"
+          >
+            <TerminalSquare :size="14" /> 查看日志
           </button>
         </div>
-      </section>
-
-      <template v-else>
-        <div class="dashboard-workspace">
-          <div class="ledger-area">
-            <section class="ledger-section">
-              <div class="ledger-bar">
-                <div class="ledger-title-group">
-                  <h1 class="ledger-heading">隧道链路清册</h1>
-                  <div
-                    v-if="activeProtocols.length"
-                    class="proto-legend mono"
-                    aria-hidden="true"
-                  >
-                    <span v-for="proto in activeProtocols" :key="proto.key">
-                      <i class="proto-bar" :class="'proto-' + proto.key" />{{ proto.label }}
-                    </span>
-                  </div>
-                </div>
-                <div class="row">
-                  <button
-                    class="btn btn-ink btn-sm"
-                    type="button"
-                    @click="newProfile"
-                  >
-                    <Plus :size="14" /> 新建连接
-                  </button>
-                </div>
-              </div>
-
-              <div v-if="sorted.length" class="ledger-rows">
-                <ProfileCard
-                  v-for="{ profile, runtime } in sorted"
-                  :key="profile.id"
-                  :profile="profile"
-                  :runtime="runtime"
-                  :last-log="lastLogFor(profile.id)"
-                  :now="now"
-                  :selected="inspected?.profile.id === profile.id"
-                  :busy="runtimes.isBusy(profile.id)"
-                  @select="selectRow(profile.id)"
-                  @start="start(profile)"
-                  @stop="stop(profile)"
-                  @restart="restart(profile)"
-                  @logs="openLogs(profile)"
-                  @error-logs="openErrorLogs(profile)"
-                  @edit="edit(profile)"
-                />
-              </div>
-
-              <div v-else class="ledger-empty">
-                <EmptyState
-                  title="当前筛选下没有连接"
-                  description="切换上方状态筛选，或点击顶栏「导入命令」添加新隧道。"
-                >
-                  <template #icon><Cable :size="21" /></template>
-                  <template #actions>
-                    <button
-                      class="btn btn-secondary btn-sm"
-                      type="button"
-                      @click="statusFilter = 'all'"
-                    >
-                      显示全部连接
-                    </button>
-                  </template>
-                </EmptyState>
-              </div>
-            </section>
-
-            <section class="activity-section">
-              <div class="activity-head">
-                <div>
-                  <h2 class="section-title">最近异常事件</h2>
-                  <p class="section-desc">来自全部连接的警告与错误记录，点击直达对应错误日志。</p>
-                </div>
-              </div>
-
-              <div v-if="alerts.length" class="activity-list">
-                <button
-                  v-for="entry in alerts"
-                  :key="entry.profileId + ':' + entry.seq"
-                  class="activity-item"
-                  type="button"
-                  @click="openAlertLogs(entry)"
-                >
-                  <span class="activity-level" :class="'level-' + entry.level">
-                    {{ levelLabel(entry.level) }}
-                  </span>
-                  <span class="activity-name">{{ profileName(entry.profileId) }}</span>
-                  <span class="activity-text ellipsis" :title="entry.text">{{ entry.text }}</span>
-                  <span
-                    class="activity-time mono"
-                    :title="formatDateTime(entry.time)"
-                  >{{ relativeTime(entry.time, now) }}</span>
-                </button>
-              </div>
-              <p v-else class="activity-quiet">
-                暂无异常事件，所有连接运行平稳时会保持安静。
-              </p>
-            </section>
-          </div>
-
-          <aside ref="inspectorEl" class="inspector-area">
-            <section v-if="inspected" class="inspector-body">
-              <div class="inspector-head">
-                <div class="inspector-title-row">
-                  <h2 class="inspector-name ellipsis" :title="inspected.profile.name">
-                    {{ inspected.profile.name || "未命名连接" }}
-                  </h2>
-                  <StatusBadge :state="inspected.runtime.state" compact />
-                </div>
-                <div class="inspector-actions">
-                  <button
-                    class="btn btn-secondary btn-sm"
-                    type="button"
-                    @click="edit(inspected.profile)"
-                  >
-                    <Pencil :size="12" /> 编辑配置
-                  </button>
-                  <button
-                    v-if="activeState(inspected.runtime.state)"
-                    class="btn btn-secondary btn-sm"
-                    type="button"
-                    :disabled="runtimes.isBusy(inspected.profile.id)"
-                    @click="restart(inspected.profile)"
-                  >
-                    <span v-if="runtimes.isBusy(inspected.profile.id)" class="spinner" />
-                    <RotateCw v-else :size="12" /> 重启
-                  </button>
-                  <button
-                    class="btn btn-ghost btn-sm"
-                    type="button"
-                    @click="openLogs(inspected.profile)"
-                  >
-                    <TerminalSquare :size="12" /> 完整日志
-                  </button>
-                </div>
-              </div>
-
-              <dl class="inspector-kv">
-                <dt>连接地址</dt>
-                <dd class="mono ellipsis" :title="inspected.profile.server">
-                  {{ inspected.profile.server }}
-                </dd>
-                <dt>传输协议</dt>
-                <dd class="mono">
-                  {{ connTypeLabel(inspected.profile.connType) }}
-                  · {{ inspected.profile.autoReconnection ? "自动重连" : "手动重连" }}
-                </dd>
-                <dt>运行进程</dt>
-                <dd class="mono">
-                  {{
-                    activeState(inspected.runtime.state)
-                      ? "PID " +
-                        (inspected.runtime.pid || "--") +
-                        " · " +
-                        formatDuration(inspected.runtime.startedAt, now)
-                      : "未运行"
-                  }}
-                </dd>
-                <dt>日志等级</dt>
-                <dd class="mono">{{ inspected.profile.logLevel || "info" }}</dd>
-              </dl>
-
-              <div
-                v-if="inspected.runtime.state === 'error' && inspected.runtime.lastError"
-                class="inspector-alert"
-              >
-                <div class="inspector-alert-title">
-                  <TriangleAlert :size="14" /> 异常排障建议
-                </div>
-                <p>{{ errorRecoveryHint(inspected.runtime.lastError) }}</p>
-              </div>
-
-              <div class="inspector-logs">
-                <div class="inspector-logs-head">
-                  <span>实时输出摘要（最新在底部）</span>
-                  <button
-                    class="text-link"
-                    type="button"
-                    @click="openLogs(inspected.profile)"
-                  >
-                    查看全部
-                  </button>
-                </div>
-                <div v-if="inspectedLogs.length" class="mini-log-list mono">
-                  <div
-                    v-for="entry in inspectedLogs"
-                    :key="entry.seq"
-                    class="mini-log-line"
-                    :class="{
-                      'is-err': isErrorLevel(entry.level),
-                      'is-warn': entry.level === 'warn',
-                    }"
-                  >
-                    <span class="mini-log-time">{{ formatTime(entry.time) }}</span>
-                    <span class="mini-log-text">{{ entry.text }}</span>
-                  </div>
-                </div>
-                <p v-else class="mini-log-empty">
-                  启动此连接后，最新 5 条日志会实时显示在这里。
-                </p>
-              </div>
-            </section>
-          </aside>
+        <div v-if="inspected.runtime.state === 'error'" class="inspector-alert">
+          <strong>连接异常</strong>
+          <p v-if="inspected.runtime.lastError">
+            {{ inspected.runtime.lastError }}
+          </p>
+          <p v-if="inspected.runtime.lastError">
+            {{ errorRecoveryHint(inspected.runtime.lastError) }}
+          </p>
+          <button
+            class="text-link"
+            type="button"
+            @click="openErrorLogs(inspected.profile)"
+          >
+            查看错误日志
+          </button>
         </div>
-
-        <footer class="dashboard-footer" aria-label="本机运行环境信息">
-          <div class="foot-item">
-            <span>数据目录</span>
-            <button
-              class="meta-link mono ellipsis"
-              type="button"
-              :title="app.appInfo?.dataDir || ''"
-              @click="app.openDataDir"
-            >
-              {{ app.appInfo?.dataDir || "..." }}
-            </button>
+        <dl class="inspector-kv">
+          <dt>服务器</dt>
+          <dd>{{ inspected.profile.server }}</dd>
+          <dt>传输协议</dt>
+          <dd>{{ connTypeLabel(inspected.profile.connType) }}</dd>
+          <dt>进程 PID</dt>
+          <dd>
+            {{
+              inspected.runtime.pid ||
+              (hasActiveProcess(inspected.runtime) ? "—" : "未运行")
+            }}
+          </dd>
+          <dt>运行时长</dt>
+          <dd>
+            {{
+              hasActiveProcess(inspected.runtime)
+                ? formatDuration(inspected.runtime.startedAt, now)
+                : "—"
+            }}
+          </dd>
+          <dt>重连次数</dt>
+          <dd>{{ inspected.runtime.reconnects }} 次</dd>
+          <dt>自动重连</dt>
+          <dd>
+            {{ inspected.profile.autoReconnection ? "已开启" : "已关闭" }}
+          </dd>
+          <dt>随应用启动</dt>
+          <dd>{{ inspected.profile.autoStart ? "已开启" : "已关闭" }}</dd>
+          <dt>日志等级</dt>
+          <dd>{{ inspected.profile.logLevel || "info" }}</dd>
+        </dl>
+        <div class="spread">
+          <strong>最近日志</strong>
+          <button
+            class="text-link"
+            type="button"
+            @click="openLogs(inspected.profile)"
+          >
+            查看全部
+          </button>
+        </div>
+        <div v-if="inspectedLogs.length" class="mini-logs mono">
+          <div
+            v-for="entry in inspectedLogs"
+            :key="entry.seq"
+            class="mini-log-line"
+            :class="{
+              'is-err': isErrorLevel(entry.level),
+              'is-warn': entry.level === 'warn',
+            }"
+          >
+            <span class="subtle">{{ formatTime(entry.time) }}</span
+            ><span>{{ entry.text }}</span>
           </div>
-          <div class="foot-right">
-            <span class="mono">客户端 v{{ app.version }}</span>
-            <span class="foot-sep" aria-hidden="true">·</span>
-            <span class="mono">上次刷新 {{ formatDateTime(app.lastRefreshedAt) }}</span>
-          </div>
-        </footer>
+        </div>
+        <p v-else class="inspector-empty">
+          启动此连接后，最新 5 条日志会显示在这里。
+        </p>
       </template>
-    </div>
-
+      <p v-else class="inspector-empty">没有可显示的连接详情。</p>
+    </aside>
     <ModalDialog
       :open="stopAllOpen"
       title="停止全部连接？"
@@ -1039,446 +961,316 @@ async function confirmApplyUpdate(): Promise<void> {
 <style scoped>
 .dashboard-shell {
   min-height: 100%;
-  display: flex;
-  flex-direction: column;
 }
-
-.headline-band {
-  width: 100%;
-  background: var(--bg-soft);
-  border-bottom: 2px solid var(--border-strong);
-}
-
-.headline-inner {
-  width: 100%;
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: 22px 32px 20px;
+.dashboard-shell.has-connections {
   display: grid;
-  grid-template-columns: minmax(260px, 1.3fr) minmax(180px, 1fr) minmax(170px, 0.9fr) auto;
-  align-items: end;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) clamp(310px, 30.14vw, 434px);
+  height: 100%;
 }
-
-.metric-caption {
-  display: block;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-3);
-  margin-bottom: 6px;
-}
-
-.big-num {
-  font-family: var(--font-display);
-  font-size: 46px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  color: var(--text);
-}
-
-.big-num span {
-  font-family: var(--font-sans);
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-3);
-  margin-left: 8px;
-}
-
-.filter-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 12px;
-}
-
-.filter-tab {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1.5px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.filter-tab:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-
-.filter-tab.active {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--ink-on);
-}
-
-.filter-tab.is-err {
-  color: var(--error);
-  border-color: var(--error-border);
-  background: var(--error-soft);
-}
-
-.filter-tab.is-err.active {
-  background: var(--error);
-  border-color: var(--error);
-  color: var(--accent-on);
-}
-
-.band-col {
-  padding-left: 22px;
-  border-left: 1.5px solid var(--border);
-  min-width: 0;
-}
-
-.band-col-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
-  border-top: 0;
-  border-right: 0;
-  border-bottom: 0;
-  padding-top: 4px;
-  padding-bottom: 4px;
-  padding-right: 8px;
-  background: transparent;
-  color: inherit;
-  border-radius: 0;
-}
-
-.band-col-btn:not(:disabled):hover .band-val {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.band-col-btn:disabled {
-  cursor: default;
-}
-
-.band-val {
-  display: block;
-  font-family: var(--font-display);
-  font-size: 23px;
-  font-weight: 800;
-  line-height: 1.15;
-}
-
-.band-val.is-ok {
-  color: var(--ok);
-}
-
-.band-val.is-err {
-  color: var(--error);
-}
-
-.band-meta {
-  display: block;
-  max-width: 100%;
-  margin-top: 5px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-
-.band-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.spin-anim {
-  animation: spin 0.75s linear infinite;
-}
-
-.dashboard-body {
-  padding-top: 22px;
-}
-
-.dashboard-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  border: 2px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  overflow: hidden;
-}
-
-.ledger-area {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  border-right: 2px solid var(--border-strong);
-}
-
-.ledger-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 14px 18px;
-  background: var(--bg-soft);
-  border-bottom: 1.5px solid var(--border-strong);
-}
-
-.ledger-title-group {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.ledger-heading {
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: -0.015em;
-}
-
-.proto-legend {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-3);
-}
-
-.proto-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.ledger-rows {
-  display: flex;
-  flex-direction: column;
-}
-
-.ledger-empty {
-  padding: 16px;
-}
-
-.activity-section {
-  border-top: 2px solid var(--border-strong);
-  padding: 16px 18px 18px;
-  background: var(--surface);
-  flex: 1;
-}
-
-.activity-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.activity-quiet {
-  font-size: 12.5px;
-  color: var(--text-3);
-  padding: 6px 0;
-}
-
+.dashboard-list,
 .inspector-area {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
-  background: var(--surface-2);
+  min-height: 0;
+  overflow: auto;
+  padding: 0 clamp(16px, 1.65vw, 26px) 24px;
 }
-
-.inspector-body {
+.has-connections .dashboard-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 20px;
-  flex: 1;
 }
-
-.inspector-head {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1.5px solid var(--border);
+.dashboard-list > * {
+  flex-shrink: 0;
 }
-
-.inspector-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.inspector-name {
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 800;
-  min-width: 0;
-}
-
-.inspector-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.inspector-kv {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
-  gap: 8px 12px;
-  margin: 0;
-  font-size: 12.5px;
-}
-
-.inspector-kv dt {
-  color: var(--text-3);
-  font-weight: 600;
-}
-
-.inspector-kv dd {
-  margin: 0;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.inspector-alert {
-  padding: 11px 13px;
-  border: 1.5px solid var(--error);
-  border-radius: var(--radius-sm);
-  background: var(--error-soft);
-  color: var(--error);
-}
-
-.inspector-alert-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 800;
-  margin-bottom: 4px;
-}
-
-.inspector-alert p {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text);
-}
-
-.inspector-logs {
-  border-top: 1.5px solid var(--border);
-  padding: 12px 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.inspector-logs-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-2);
-}
-
-.text-link {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.text-link:hover {
-  text-decoration: underline;
-}
-
-.mini-log-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.mini-log-line {
-  display: flex;
-  gap: 8px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-2);
-}
-
-.mini-log-line.is-err {
-  color: var(--error);
-  font-weight: 600;
-}
-
-.mini-log-line.is-warn {
-  color: var(--warn);
-}
-
-.mini-log-time {
-  flex: none;
-  color: var(--text-4);
-}
-
-.mini-log-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.mini-log-empty {
-  font-size: 12px;
-  color: var(--text-3);
-  line-height: 1.5;
-}
-
+.dashboard-bar,
+.list-footer,
+.list-actions,
 .dashboard-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 20px;
-  margin-top: 14px;
-  padding: 11px 16px;
-  border: 1.5px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-soft);
-  color: var(--text-3);
-  font-size: 12px;
+  gap: 12px;
 }
-
-.foot-item {
+.dashboard-bar {
+  min-height: 62px;
+  flex-wrap: wrap;
+  padding-block: 10px;
+}
+.dashboard-bar h1 {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
 }
-
-.foot-right {
+.dashboard-bar h1 span,
+.list-actions,
+.list-footer {
+  color: var(--text-3);
+  font-weight: 400;
+}
+.dashboard-bar .divider-mark {
+  color: var(--text-4);
+}
+.tools {
+  min-width: 150px;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.search-field {
+  display: flex;
+  align-items: center;
+  width: min(205px, 100%);
+  height: 31px;
+  min-width: 0;
+  padding-inline: 9px;
+  gap: 6px;
+  color: var(--text-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.search-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.search-icon {
+  display: inline-flex;
+  flex: none;
+  cursor: text;
+}
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+}
+.search-field input::placeholder {
+  color: var(--text-4);
+}
+.search-field input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+.clear-search {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: -6px;
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+}
+.clear-search:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.connection-list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.list-footer {
+  flex-wrap: wrap;
+  padding: 11px 18px;
+  min-height: 49px;
+  font-size: 13px;
+}
+.list-footer .row {
+  gap: 18px;
+}
+.list-actions {
+  margin: 16px 0;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.text-link {
+  background: none;
+  padding: 4px 0;
+  border: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.text-link:enabled:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.text-link:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.activity-section {
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.activity-section summary {
+  width: fit-content;
+  padding-block: 6px;
+  cursor: pointer;
+}
+.activity-list {
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  padding: 0 12px;
+  border: 1px solid var(--border);
+}
+.activity-item {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  background: none;
+  font-size: 12px;
+}
+.activity-item:last-child {
+  border: 0;
+}
+.activity-item:hover {
+  color: var(--text);
+}
+.activity-text {
+  flex: 1;
+  min-width: 0;
+}
+.activity-name {
+  max-width: 25%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.level-error,
+.level-fatal {
+  color: var(--error);
+}
+.level-warn {
+  color: var(--warn);
+}
+.dashboard-footer {
   flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: auto;
+  padding-top: 12px;
+  overflow-wrap: anywhere;
 }
-
-.foot-sep {
-  opacity: 0.5;
+.dashboard-footer button {
+  color: inherit;
+  font-size: inherit;
 }
-
+.empty-import {
+  max-width: 760px;
+  margin: 32px auto;
+  display: grid;
+  gap: 16px;
+}
+.empty-import h2,
+.inspector-title h2 {
+  font-size: 20px;
+  font-weight: 620;
+}
+.inspector-area {
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+.inspector-area .dashboard-bar {
+  border-bottom: 1px solid var(--border-soft);
+}
+.inspector-title {
+  margin: 20px 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.inspector-title h2 {
+  flex: 1;
+  min-width: 0;
+}
+.inspector-title .row {
+  gap: 6px;
+  flex: none;
+}
+.inspector-kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px 16px;
+  padding-block: 16px;
+  margin: 18px 0;
+  border-block: 1px solid var(--border-soft);
+  font-size: 13.5px;
+}
+.inspector-kv dt {
+  color: var(--text-3);
+}
+.inspector-kv dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.inspector-alert {
+  background: var(--error-soft);
+  border-radius: var(--radius-md);
+  margin-top: 18px;
+  padding: 12px;
+  color: var(--error);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.inspector-alert p {
+  margin-top: 5px;
+}
+.inspector-alert .text-link {
+  text-decoration: underline;
+  color: inherit;
+}
+.inspector-empty {
+  margin-top: 18px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.mini-logs {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+  margin-top: 6px;
+}
+.mini-log-line {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border-soft);
+  overflow-wrap: anywhere;
+}
+.mini-log-line.is-err {
+  color: var(--error);
+}
+.mini-log-line.is-warn {
+  color: var(--warn);
+}
+.compact-filters {
+  display: none;
+}
 .banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 13px;
   padding: 12px 15px;
   margin-bottom: 16px;
-  border: 1.5px solid var(--border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
 }
@@ -1490,9 +1282,7 @@ async function confirmApplyUpdate(): Promise<void> {
 }
 
 .banner-update {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--text-3);
 }
 
 .banner-downloading {
@@ -1514,9 +1304,9 @@ async function confirmApplyUpdate(): Promise<void> {
   width: 34px;
   height: 34px;
   flex: none;
-  border: 1.5px solid currentColor;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--surface-2);
   color: currentColor;
 }
 
@@ -1528,14 +1318,15 @@ async function confirmApplyUpdate(): Promise<void> {
 }
 
 .banner-copy {
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .banner-copy strong {
   color: var(--text);
   font-size: 13.5px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .banner-copy p {
@@ -1551,7 +1342,8 @@ async function confirmApplyUpdate(): Promise<void> {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  flex: none;
+  max-width: 100%;
+  flex: 0 1 auto;
 }
 
 .banner-progress-head {
@@ -1565,7 +1357,7 @@ async function confirmApplyUpdate(): Promise<void> {
 .banner-percent {
   color: var(--accent);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -1574,221 +1366,58 @@ async function confirmApplyUpdate(): Promise<void> {
   color: var(--text-3);
   font-size: 12px;
 }
-
-.empty-import {
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  min-height: calc(100vh - 208px);
-  overflow: hidden;
-}
-
-.empty-import-index {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 28px 24px;
-  background: #171614;
-  color: #ffffff;
-  border-right: 2px solid var(--border-strong);
-}
-
-.empty-count {
-  font-family: var(--font-display);
-  font-size: 54px;
-  font-weight: 800;
-  line-height: 1;
-  color: #e5a01a;
-}
-
-.empty-import-index strong {
-  font-size: 16px;
-}
-
-.empty-import-index p {
-  margin-top: auto;
-  color: #cfc8bc;
-  font-size: 13px;
-  line-height: 1.65;
-}
-
-.empty-import-work {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: clamp(20px, 4vw, 40px);
-  min-width: 0;
-}
-
-.empty-import-work > .btn-secondary {
-  align-self: flex-start;
-}
-
-.activity-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.activity-item {
-  display: grid;
-  grid-template-columns: 42px 92px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 9px 6px;
-  border: 0;
-  border-bottom: 1px solid var(--border-soft);
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  transition: background var(--speed) var(--ease);
-}
-
-.activity-item:last-child {
-  border-bottom: 0;
-}
-
-.activity-item:hover {
-  background: var(--surface-hover);
-}
-
-.activity-level {
-  justify-self: start;
-  padding: 1px 6px;
-  border-radius: 2px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  border: 1px solid var(--border);
-}
-
-.level-warn {
-  color: var(--warn);
-  border-color: var(--warn-border);
-  background: var(--warn-soft);
-}
-
-.level-error,
-.level-fatal,
-.level-panic {
-  color: var(--error);
-  border-color: var(--error-border);
-  background: var(--error-soft);
-}
-
-.activity-name {
-  font-size: 12.5px;
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.activity-text {
-  font-size: 12.5px;
-  color: var(--text-2);
-  min-width: 0;
-}
-
-.activity-time {
-  flex: none;
-  font-size: 12px;
-  color: var(--text-4);
-}
-
-.meta-link {
-  max-width: 320px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 12px;
-  text-align: left;
-}
-
-.meta-link:hover {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
-@media (max-width: 1140px) {
-  .headline-inner {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
+@media (min-width: 960px) and (max-height: 760px) {
+  .inspector-title {
+    margin: 16px 0 12px;
   }
-
-  .band-col {
-    padding-left: 0;
+  .inspector-kv {
+    row-gap: 9px;
+    padding-block: 12px;
+    margin: 14px 0;
+  }
+  .mini-log-line {
+    padding-block: 8px;
+  }
+}
+@media (max-width: 959px) {
+  .dashboard-shell.has-connections {
+    display: block;
+    height: auto;
+  }
+  .dashboard-list,
+  .inspector-area {
+    overflow: visible;
+  }
+  .inspector-area {
+    border-top: 1px solid var(--border);
     border-left: 0;
   }
-
-  .band-actions {
-    grid-column: 1 / -1;
-  }
-
-  .dashboard-workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ledger-area {
-    border-right: 0;
-    border-bottom: 2px solid var(--border-strong);
-  }
 }
-
-@media (max-width: 760px) {
-  .banner {
-    flex-wrap: wrap;
-    align-items: flex-start;
+@media (max-width: 660px) {
+  .compact-filters {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding-block: 6px 12px;
   }
-
-  .banner-actions {
-    width: 100%;
-    justify-content: flex-end;
+  .compact-filters a {
+    flex: none;
+    font-size: 12px;
+    color: var(--text-3);
   }
-
-  .headline-inner {
-    padding: 16px;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+  .compact-filters .active {
+    color: var(--text);
+    text-decoration: underline;
   }
-
-  .activity-item {
-    grid-template-columns: 42px minmax(0, 1fr) auto;
-    row-gap: 4px;
+  .dashboard-bar {
+    gap: 6px;
   }
-
-  .activity-text {
-    grid-column: 1 / -1;
-    white-space: normal;
+  .list-footer {
+    padding-inline: 12px;
+    font-size: 12px;
   }
-
-  .big-num {
-    font-size: 38px;
-  }
-
-  .empty-import {
-    grid-template-columns: minmax(0, 1fr);
-    min-height: 0;
-  }
-
-  .empty-import-index {
-    display: none;
-  }
-
-  .empty-import-work {
-    padding: 18px;
-  }
-}
-
-@media (max-width: 560px) {
-  .filter-tab {
-    min-height: 38px;
-    padding: 0 12px;
-  }
-
-  .meta-link {
-    max-width: 220px;
+  .list-footer .row {
+    gap: 10px;
   }
 }
 </style>

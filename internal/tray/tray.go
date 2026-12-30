@@ -32,11 +32,12 @@ var trayICO []byte
 
 // ProfileItem describes one connection profile rendered in the tray menu.
 type ProfileItem struct {
-	ID     string
-	Name   string
-	Host   string
-	State  string
-	Active bool
+	ID       string
+	Name     string
+	Host     string
+	Protocol string
+	State    string
+	Active   bool
 }
 
 // Snapshot is the state rendered by the tray menu.
@@ -46,6 +47,7 @@ type Snapshot struct {
 	Running       int
 	Total         int
 	LaunchAtLogin bool
+	Theme         string
 	Profiles      []ProfileItem
 }
 
@@ -171,8 +173,9 @@ func (c *cachedItem) setChecked(checked bool) {
 
 // Tray owns the menu icon and menu items.
 type Tray struct {
-	ctrl    Controller
-	backend menuBackend
+	ctrl      Controller
+	openPanel func()
+	backend   menuBackend
 
 	mu           sync.Mutex
 	ready        bool
@@ -209,7 +212,9 @@ func newWithBackend(ctrl Controller, backend menuBackend) *Tray {
 }
 
 // Start attaches the icon to the current Cocoa/Windows event loop.
-func (t *Tray) Start() {
+func (t *Tray) Start(openPanel func()) {
+	t.openPanel = openPanel
+	systray.SetOnTapped(openPanel)
 	startTray(t.onReady, func() {})
 }
 
@@ -232,9 +237,6 @@ func (t *Tray) onReady() {
 		systray.SetIcon(trayIcon)
 	}
 	systray.SetTooltip("NPC 客户端")
-	if runtime.GOOS == "windows" {
-		systray.SetOnTapped(t.ctrl.ShowWindow)
-	}
 
 	t.initMenu()
 }
@@ -284,6 +286,10 @@ func (t *Tray) rebuildMenuLocked(snapshot Snapshot, mode profileLayoutMode) {
 
 	t.backend.AddSeparator()
 
+	var panelClicks <-chan struct{}
+	if t.openPanel != nil {
+		panelClicks = t.backend.AddMenuItem("连接面板", "查看状态并快速启停连接").Clicked()
+	}
 	showRaw := t.backend.AddMenuItem("显示主窗口", "显示 NPC 客户端")
 	startRaw := t.backend.AddMenuItem("启动全部连接", "启动所有未运行的连接")
 	startItem := &cachedItem{item: startRaw, title: "启动全部连接", tooltip: "启动所有未运行的连接"}
@@ -352,7 +358,7 @@ func (t *Tray) rebuildMenuLocked(snapshot Snapshot, mode profileLayoutMode) {
 	genDone := make(chan struct{})
 	t.genDone = genDone
 
-	go t.watchCore(genDone, showRaw, startRaw, stopRaw, autostartItem, quitRaw)
+	go t.watchCore(genDone, panelClicks, showRaw, startRaw, stopRaw, autostartItem, quitRaw)
 	for i, ci := range profileItems {
 		go t.watchProfile(genDone, profileIDs[i], ci)
 	}
@@ -463,11 +469,16 @@ func (t *Tray) runAutostartToggle() {
 	}()
 }
 
-func (t *Tray) watchCore(done <-chan struct{}, show, startAll, stopAll menuItem, autostart *cachedItem, quit menuItem) {
+func (t *Tray) watchCore(done, panelClicks <-chan struct{}, show, startAll, stopAll menuItem, autostart *cachedItem, quit menuItem) {
 	for {
 		select {
 		case <-done:
 			return
+		case _, ok := <-panelClicks:
+			if !ok {
+				return
+			}
+			t.openPanel()
 		case _, ok := <-show.Clicked():
 			if !ok {
 				return

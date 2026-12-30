@@ -30,7 +30,13 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div ref="root" class="segmented" role="group" :aria-label="ariaLabel" @keydown="onKeydown">
+  <div
+    ref="root"
+    class="segmented"
+    role="group"
+    :aria-label="ariaLabel"
+    @keydown="onKeydown"
+  >
     <button
       v-for="option in options"
       :key="option.value"
@@ -52,20 +58,20 @@ function onKeydown(event: KeyboardEvent): void {
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border: 1.5px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-soft);
 }
 
 .segmented-item {
-  min-height: 27px;
+  min-height: 28px;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: 5px;
   background: transparent;
   color: var(--text-2);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   transition:
     color var(--speed) var(--ease),
@@ -74,6 +80,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 .segmented-item:hover {
   color: var(--text);
+  background: var(--surface);
 }
 
 .segmented-item.active {

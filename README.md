@@ -24,6 +24,8 @@ The application provides:
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
+![Tray connection panel](docs/screenshots/tray.png)
+
 | Profiles | Logs |
 |---|---|
 | ![Profiles](docs/screenshots/profiles.png) | ![Logs](docs/screenshots/logs.png) |

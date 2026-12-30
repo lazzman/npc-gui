@@ -24,6 +24,8 @@ NPC GUI 面向需要长期运行内网穿透连接的个人开发者和运维人
 
 ![连接总览](docs/screenshots/dashboard.png)
 
+![托盘连接面板](docs/screenshots/tray.png)
+
 | 连接档案 | 运行日志 |
 |---|---|
 | ![连接档案](docs/screenshots/profiles.png) | ![运行日志](docs/screenshots/logs.png) |

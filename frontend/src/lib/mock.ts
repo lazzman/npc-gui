@@ -133,7 +133,7 @@ const logs: Record<string, LogEntry[]> = {
       "info",
       "Successful connection with server nps.example.com:8024",
     ),
-    logEntry("demo-hq", "info", "web access login username:user password:demo"),
+    logEntry("demo-hq", "info", "web access is ready"),
     logEntry(
       "demo-hq",
       "info",
@@ -354,7 +354,7 @@ async function startProfile(idValue: string): Promise<OperationResult> {
       "info",
       "Successful connection with server " + profile.server,
     );
-    emitLog(idValue, "info", "web access login username:user password:demo");
+    emitLog(idValue, "info", "web access is ready");
     startTimer(idValue);
   }, 1300);
   return ok();

@@ -52,6 +52,7 @@ type App struct {
 	startHidden bool
 	npcCancel   context.CancelFunc
 	tray                *tray.Tray
+	panel               *panelSession
 	notifier            *notifier
 	hiddenFallbackTimer *time.Timer
 	hiddenFallbackGen   uint64

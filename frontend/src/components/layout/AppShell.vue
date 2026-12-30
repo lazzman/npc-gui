@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import {
+  connectionFilter,
+  connectionFilters,
+  matchesConnectionFilter,
+} from "@/lib/connection-filter";
 import {
   LayoutDashboard,
   Cable,
@@ -11,7 +16,6 @@ import {
   Monitor,
   Keyboard,
   ScanLine,
-  TriangleAlert,
   Download,
   RotateCw,
 } from "lucide-vue-next";
@@ -36,12 +40,26 @@ const quickImportOpen = ref(false);
 
 const nav = [
   { name: "dashboard", label: "总览", icon: LayoutDashboard, to: "/" },
-  { name: "profiles", label: "连接", icon: Cable, to: "/profiles" },
-  { name: "logs", label: "日志", icon: TerminalSquare, to: "/logs" },
+  { name: "profiles", label: "连接配置", icon: Cable, to: "/profiles" },
+  { name: "logs", label: "运行日志", icon: TerminalSquare, to: "/logs" },
   { name: "settings", label: "设置", icon: Settings2, to: "/settings" },
 ];
 
 const current = computed(() => String(route.name || "dashboard"));
+const selectedFilter = computed(() => connectionFilter(route.query.status));
+const filterItems = computed(() =>
+  connectionFilters
+    .map((filter) => ({
+      ...filter,
+      count: profiles.items.filter((profile) =>
+        matchesConnectionFilter(runtimes.stateOf(profile.id), filter.key),
+      ).length,
+    }))
+    .filter(
+      ({ key, count }) =>
+        key !== "pending" || count > 0 || selectedFilter.value === "pending",
+    ),
+);
 const themeLabel = computed(() =>
   app.theme === "light" ? "明色" : app.theme === "dark" ? "暗色" : "跟随系统",
 );
@@ -56,7 +74,7 @@ const settingsAlertTitle = computed(() => {
   return undefined;
 });
 
-const obiUpdatePill = computed(() => {
+const sidebarUpdate = computed(() => {
   if (app.updateDownloading) {
     if (app.updateCanceling) {
       return {
@@ -72,7 +90,9 @@ const obiUpdatePill = computed(() => {
       !(p?.stage || "").includes("解压");
     return {
       kind: "downloading" as const,
-      label: isTransfer ? `更新 ${formatPercent(p?.percent)}` : p?.stage || "更新中",
+      label: isTransfer
+        ? `更新 ${formatPercent(p?.percent)}`
+        : p?.stage || "更新中",
       title: "正在下载客户端更新，点击查看进度",
     };
   }
@@ -103,7 +123,9 @@ async function openUpdateSection(): Promise<void> {
   if (target) {
     target.scrollIntoView({ behavior: "smooth", block: "start" });
   } else {
-    document.querySelector<HTMLElement>("main.main")?.scrollTo({ top: 0, behavior: "smooth" });
+    document
+      .querySelector<HTMLElement>("main.main")
+      ?.scrollTo({ top: 0, behavior: "smooth" });
   }
 }
 
@@ -127,6 +149,13 @@ async function cycleTheme(): Promise<void> {
   await applyTheme(next);
 }
 
+watch(
+  () => profiles.importDialogSeq,
+  () => {
+    if (current.value === "dashboard") quickImportOpen.value = true;
+  },
+);
+
 function triggerQuickImport(): void {
   if (current.value === "profiles" && profiles.items.length > 0) {
     profiles.requestImportDialog();
@@ -137,24 +166,28 @@ function triggerQuickImport(): void {
 
 async function onQuickImported(id: string): Promise<void> {
   quickImportOpen.value = false;
-  await app.refresh();
   if (id) {
     profiles.select(id);
     if (current.value === "profiles") {
       await router.replace({ name: "profiles", query: { id } });
+    } else if (current.value === "dashboard") {
+      await router.replace({ name: "dashboard", query: { id } });
     }
   }
+  await app.refresh();
 }
 
 function onGlobalKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229)
+    return;
   if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
   const target = event.target as HTMLElement | null;
   const typing = Boolean(
     target &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT" ||
-        target.isContentEditable),
+    (target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT" ||
+      target.isContentEditable),
   );
   if (
     !typing &&
@@ -186,151 +219,148 @@ onUnmounted(() => {
 
 <template>
   <div class="shell">
-    <header class="obi-bar">
-      <div class="obi-inner">
-        <RouterLink class="brand" to="/" aria-label="NPC GUI 总览">
-          <BrandMark :size="34" />
-          <span class="brand-copy">
-            <strong>NPC GUI</strong>
-            <small class="mono">
-              GUI v{{ app.version }} ·
-              {{ app.binary?.version ? "npc v" + app.binary.version : "npc 待配置" }}
-            </small>
-          </span>
-        </RouterLink>
+    <aside class="app-sidebar" aria-label="NPC GUI 导航">
+      <RouterLink class="brand" to="/" aria-label="NPC GUI 总览">
+        <BrandMark :size="25" />
+        <strong>NPC GUI</strong>
+      </RouterLink>
 
-        <nav class="obi-nav" aria-label="主导航">
+      <nav class="sidebar-nav" aria-label="主导航">
+        <template v-for="item in nav" :key="item.name">
           <RouterLink
-            v-for="item in nav"
-            :key="item.name"
             :to="item.to"
-            class="obi-nav-item"
-            :class="{ active: current === item.name }"
+            class="nav-link"
+            :class="{
+              active: current === item.name,
+              'nav-settings': item.name === 'settings',
+            }"
             :aria-current="current === item.name ? 'page' : undefined"
             :title="item.name === 'settings' ? settingsAlertTitle : undefined"
           >
-            <component :is="item.icon" :size="16" :stroke-width="2" aria-hidden="true" />
+            <component
+              :is="item.icon"
+              :size="17"
+              :stroke-width="1.7"
+              aria-hidden="true"
+            />
             <span>{{ item.label }}</span>
-            <span
+            <small
               v-if="item.name === 'dashboard' && profiles.items.length"
-              class="obi-count mono"
-            >{{ profiles.items.length }}</span>
-            <span
-              v-if="item.name === 'logs' && logs.all.length"
-              class="obi-count mono"
-            >{{ logs.all.length > 999 ? "999+" : logs.all.length }}</span>
-            <span
-              v-if="
-                item.name === 'settings' &&
-                (app.updateAvailable || app.updateDownloading || !app.binary)
-              "
-              class="obi-alert-dot"
-              :class="{ 'is-missing': !app.binary }"
-              aria-hidden="true"
-            />
-            <span
-              v-if="
-                item.name === 'settings' &&
-                (app.updateAvailable || app.updateDownloading || !app.binary)
-              "
-              class="sr-only"
+              class="nav-count"
+              >{{ profiles.items.length }}</small
             >
-              {{
-                !app.binary
-                  ? "（尚未配置 npc 核心）"
-                  : app.updateDownloading
-                    ? "（正在下载更新）"
-                    : app.updateReady
-                      ? "（新版本已就绪）"
-                      : "（有可用更新）"
-              }}
-            </span>
+            <small
+              v-else-if="item.name === 'logs' && logs.all.length"
+              class="nav-count"
+              >{{ logs.all.length > 999 ? "999+" : logs.all.length }}</small
+            >
+            <span
+              v-else-if="item.name === 'settings' && settingsAlertTitle"
+              class="settings-indicator dot dot-warn"
+            />
+            <span
+              v-if="item.name === 'settings' && settingsAlertTitle"
+              class="sr-only"
+              >{{ settingsAlertTitle }}</span
+            >
           </RouterLink>
-        </nav>
-
-        <div class="obi-right">
-          <button
-            v-if="obiUpdatePill"
-            type="button"
-            class="obi-update-pill mono"
-            :class="'is-' + obiUpdatePill.kind"
-            :title="obiUpdatePill.title"
-            :aria-label="obiUpdatePill.title"
-            @click="openUpdateSection"
-          >
-            <Download
-              v-if="obiUpdatePill.kind === 'downloading'"
-              :size="13"
-              aria-hidden="true"
-            />
-            <RotateCw
-              v-else
-              :size="13"
-              :class="{ 'spin-slow': obiUpdatePill.kind === 'applying' }"
-              aria-hidden="true"
-            />
-            <span class="obi-update-label">{{ obiUpdatePill.label }}</span>
-          </button>
-
-          <RouterLink
-            :to="runtimes.errorCount ? '/logs' : '/'"
-            class="pulse-strip mono"
-            :aria-label="
-              '连接状态：' +
-              runtimes.onlineCount +
-              ' 活跃，' +
-              runtimes.errorCount +
-              ' 异常'
+          <div
+            v-if="
+              item.name === 'dashboard' &&
+              current === 'dashboard' &&
+              profiles.items.length
             "
+            class="sidebar-filters"
+            role="group"
+            aria-label="按状态筛选连接"
           >
-            <span class="pulse-dot is-ok" aria-hidden="true" />
-            <span>{{ runtimes.onlineCount }} 活跃</span>
-            <template v-if="runtimes.errorCount > 0">
-              <span class="pulse-sep" aria-hidden="true">·</span>
-              <span class="pulse-err-badge">
-                <TriangleAlert :size="12" aria-hidden="true" />
-                <span>{{ runtimes.errorCount }} 异常</span>
-              </span>
-            </template>
-          </RouterLink>
+            <RouterLink
+              v-for="filter in filterItems"
+              :key="filter.key"
+              :to="{
+                name: 'dashboard',
+                query: filter.key === 'all' ? {} : { status: filter.key },
+              }"
+              class="filter-link"
+              :class="{ active: selectedFilter === filter.key }"
+              :aria-current="selectedFilter === filter.key ? 'true' : 'false'"
+            >
+              <span>{{ filter.label }}</span
+              ><small class="nav-count">{{ filter.count }}</small>
+            </RouterLink>
+          </div>
+        </template>
+      </nav>
 
+      <div class="sidebar-footer">
+        <button
+          v-if="sidebarUpdate"
+          type="button"
+          class="sidebar-update btn btn-ghost btn-sm"
+          :title="sidebarUpdate.title"
+          @click="openUpdateSection"
+        >
+          <Download
+            v-if="sidebarUpdate.kind === 'downloading'"
+            :size="14"
+            aria-hidden="true"
+          />
+          <RotateCw v-else :size="14" aria-hidden="true" />
+          <span class="ellipsis">{{ sidebarUpdate.label }}</span>
+        </button>
+        <button
+          v-if="current !== 'dashboard'"
+          class="sidebar-import btn btn-secondary btn-sm"
+          type="button"
+          :disabled="profiles.importCommitInFlight"
+          @click="triggerQuickImport"
+        >
+          <ScanLine :size="15" aria-hidden="true" /> 导入命令
+        </button>
+        <div class="sidebar-tools">
           <button
-            class="obi-tool-btn"
+            class="btn btn-ghost btn-sm"
             type="button"
             :disabled="changingTheme || app.settingsSaving"
             :aria-label="'切换外观，当前：' + themeLabel"
-            :title="'外观：' + themeLabel + '（点击切换）'"
+            :title="'外观：' + themeLabel"
             @click="cycleTheme"
           >
             <Sun v-if="app.theme === 'light'" :size="15" aria-hidden="true" />
-            <Moon v-else-if="app.theme === 'dark'" :size="15" aria-hidden="true" />
+            <Moon
+              v-else-if="app.theme === 'dark'"
+              :size="15"
+              aria-hidden="true"
+            />
             <Monitor v-else :size="15" aria-hidden="true" />
-            <span class="tool-label">{{ themeShortLabel }}</span>
+            {{ themeShortLabel }}
           </button>
-
           <button
-            class="obi-tool-btn obi-icon-only"
+            class="btn btn-ghost btn-icon btn-sm"
             type="button"
             aria-label="快捷键说明"
             title="快捷键说明 (?)"
             @click="shortcutsOpen = true"
           >
-            <Keyboard :size="15" aria-hidden="true" />
-          </button>
-
-          <button
-            class="obi-cta"
-            type="button"
-            :disabled="profiles.importCommitInFlight"
-            @click="triggerQuickImport"
-          >
-            <ScanLine :size="14" aria-hidden="true" />
-            <span>导入命令</span>
+            <Keyboard :size="16" aria-hidden="true" />
           </button>
         </div>
+        <RouterLink
+          class="sidebar-core"
+          to="/settings"
+          :title="'GUI v' + app.version"
+        >
+          <span
+            class="dot"
+            :class="app.binary ? 'dot-online' : 'dot-warn'"
+            aria-hidden="true"
+          />
+          <span>{{
+            app.binary?.version ? "npc v" + app.binary.version : "npc 待配置"
+          }}</span>
+        </RouterLink>
       </div>
-    </header>
-
+    </aside>
     <main class="main"><RouterView /></main>
 
     <ImportCommandDialog
@@ -360,7 +390,7 @@ onUnmounted(() => {
           <dd class="mono">⌘ / Ctrl + Enter</dd>
         </div>
         <div>
-          <dt>聚焦搜索框 <small>连接 / 日志页</small></dt>
+          <dt>聚焦搜索框 <small>总览 / 连接配置 / 运行日志</small></dt>
           <dd class="mono">/ 或 ⌘ / Ctrl + F</dd>
         </div>
         <div>
@@ -377,7 +407,11 @@ onUnmounted(() => {
         </div>
       </dl>
       <template #footer>
-        <button class="btn btn-secondary" type="button" @click="shortcutsOpen = false">
+        <button
+          class="btn btn-secondary"
+          type="button"
+          @click="shortcutsOpen = false"
+        >
           关闭
         </button>
       </template>
@@ -387,312 +421,145 @@ onUnmounted(() => {
 
 <style scoped>
 .shell {
+  display: grid;
+  grid-template-columns: clamp(172px, 15.42vw, 222px) minmax(0, 1fr);
+  height: 100vh;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.app-sidebar {
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  overflow: hidden;
-  background: var(--bg);
-}
-
-.obi-bar {
-  flex: none;
-  height: var(--obi-height);
-  background: var(--obi-bg);
-  color: var(--obi-text);
-  border-bottom: 2px solid var(--obi-border);
-  z-index: 30;
-}
-
-.obi-inner {
-  width: 100%;
-  height: 100%;
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: 0 32px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
+  border-right: 1px solid var(--border);
+  background: var(--rail);
+  padding: 0 11px;
 }
 
 .brand {
+  height: 62px;
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 11px;
-  color: var(--obi-text);
-  text-decoration: none;
-  flex: none;
-}
-
-.brand:hover {
+  gap: 9px;
+  padding-inline: 10px;
+  color: var(--text);
+  font-size: 16px;
   text-decoration: none;
 }
 
-.brand-copy {
+.brand strong {
+  font-weight: 650;
+}
+.sidebar-nav {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  white-space: nowrap;
-}
-
-.brand-copy strong {
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  line-height: 1.1;
-}
-
-.brand-copy small {
-  color: var(--obi-text-muted);
-  font-size: 11px;
-  letter-spacing: 0.02em;
-}
-
-.obi-nav {
-  display: flex;
-  align-items: stretch;
-  height: 100%;
-  gap: 2px;
-}
-
-.obi-nav-item {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 18px;
-  color: var(--obi-text-muted);
-  font-size: 13.5px;
-  font-weight: 700;
-  white-space: nowrap;
-  text-decoration: none;
-  border-bottom: 4px solid transparent;
-  transition:
-    background var(--speed) var(--ease),
-    color var(--speed) var(--ease),
-    border-color var(--speed) var(--ease);
-}
-
-.obi-nav-item:hover {
-  background: rgb(23 22 20 / 16%);
-  color: var(--obi-text);
-  text-decoration: none;
-}
-
-.obi-nav-item.active {
-  background: var(--obi-active-bg);
-  color: var(--obi-active-text);
-  border-bottom-color: var(--obi-active-bar);
-}
-
-.obi-nav-item:focus-visible,
-.obi-tool-btn:focus-visible,
-.obi-update-pill:focus-visible,
-.obi-cta:focus-visible,
-.pulse-strip:focus-visible,
-.brand:focus-visible {
-  outline: 2px solid #ffffff;
-  outline-offset: -3px;
-}
-
-.obi-count {
-  padding: 1px 6px;
-  border-radius: 2px;
-  background: rgb(23 22 20 / 34%);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.obi-nav-item.active .obi-count {
-  background: rgb(229 160 26 / 22%);
-  color: var(--obi-active-bar);
-}
-
-.obi-alert-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #ffcf56;
-  flex: none;
-}
-
-.obi-alert-dot.is-missing {
-  background: #ffffff;
-  box-shadow: 0 0 0 2px #171614;
-}
-
-.obi-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-
-.obi-update-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  max-width: 180px;
-  padding: 0 11px;
-  border-radius: var(--radius-sm);
-  border: 1.5px solid #171614;
-  background: #171614;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-  text-decoration: none;
-  transition: background var(--speed) var(--ease);
-}
-
-.obi-update-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.obi-update-pill:hover {
-  background: #2b2926;
-  text-decoration: none;
-}
-
-.obi-update-pill.is-ready {
-  border-color: var(--obi-active-bar);
-  color: var(--obi-active-bar);
-}
-
-.obi-update-pill.is-downloading {
-  border-color: var(--obi-pill-border);
-  background: var(--obi-pill-bg);
-  color: var(--obi-text);
-}
-
-.obi-update-pill.is-downloading:hover {
-  background: rgb(23 22 20 / 48%);
-}
-
-.spin-slow {
-  animation: spin 2s linear infinite;
-}
-
-.pulse-strip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 34px;
-  padding: 0 11px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--obi-pill-border);
-  background: var(--obi-pill-bg);
-  color: var(--obi-text);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-decoration: none;
-}
-
-.pulse-strip:hover {
-  background: rgb(23 22 20 / 42%);
-  text-decoration: none;
-}
-
-.pulse-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: none;
-}
-
-.pulse-dot.is-ok {
-  background: #4ef0aa;
-}
-
-.pulse-err-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  border-radius: 2px;
-  background: #ffffff;
-  color: #b42614;
-  font-weight: 800;
-}
-
-.pulse-sep {
-  opacity: 0.65;
-}
-
-.obi-tool-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-width: 34px;
-  min-height: 34px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--obi-pill-border);
-  background: var(--obi-pill-bg);
-  color: var(--obi-text);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: background var(--speed) var(--ease);
-}
-
-.obi-tool-btn:hover:not(:disabled) {
-  background: rgb(23 22 20 / 42%);
-}
-
-.obi-icon-only {
-  padding: 0;
-}
-
-.obi-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: var(--radius-sm);
-  border: 1.5px solid #171614;
-  background: #171614;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-  transition:
-    background var(--speed) var(--ease),
-    transform var(--speed) var(--ease);
-}
-
-.obi-cta:hover:not(:disabled) {
-  background: #2b2926;
-}
-
-.obi-cta:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.obi-cta:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.main {
+  min-height: 0;
   flex: 1;
+  flex-direction: column;
+  gap: 4px;
   overflow: auto;
+}
+
+.nav-link,
+.filter-link {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  padding: 0 10px;
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.nav-link {
+  min-height: 37px;
+  flex: none;
+  font-weight: 550;
+}
+.filter-link {
+  min-height: 30px;
+  font-size: 13px;
+}
+.nav-link:hover,
+.filter-link:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+  text-decoration: none;
+}
+.nav-link.active {
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--surface);
+  font-weight: 650;
+}
+.filter-link.active {
+  color: var(--text);
+  background: var(--selected-bg);
+  border-color: var(--border);
+  font-weight: 600;
+}
+.nav-link:focus-visible,
+.filter-link:focus-visible {
+  outline-offset: -2px;
+}
+.sidebar-filters {
+  display: grid;
+  gap: 2px;
+  margin: 1px 0 10px 19px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+}
+.nav-count {
+  color: var(--text-3);
+  margin-left: auto;
+  font-size: 12px;
+}
+.nav-settings {
+  margin-top: auto;
+}
+.settings-indicator {
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+}
+.sidebar-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 10px 0 12px;
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.sidebar-import,
+.sidebar-update {
+  justify-content: flex-start;
+}
+.sidebar-tools {
+  display: flex;
+  justify-content: space-between;
+}
+.sidebar-core {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 10px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.sidebar-core .dot {
+  width: 6px;
+  height: 6px;
+}
+.sidebar-core span:last-child {
+  overflow-wrap: anywhere;
+}
+.main {
   min-width: 0;
   min-height: 0;
-}
-
-.shortcut-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
+  overflow: auto;
 }
 
 .shortcut-list > div {
@@ -702,167 +569,68 @@ onUnmounted(() => {
   gap: 12px;
   padding: 9px 0;
   border-bottom: 1px solid var(--border-soft);
-  font-size: 13px;
 }
-
-.shortcut-list > div:last-child {
-  border-bottom: 0;
-}
-
-.shortcut-list dt {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  color: var(--text);
-  font-weight: 600;
-}
-
 .shortcut-list dt small {
+  margin-left: 8px;
   color: var(--text-3);
-  font-size: 11.5px;
-  font-weight: 500;
 }
-
 .shortcut-list dd {
-  margin: 0;
   padding: 2px 7px;
-  border: 1px solid var(--border);
+  margin: 0;
   border-radius: var(--radius-sm);
   background: var(--surface-2);
-  color: var(--text);
   font-size: 12px;
   white-space: nowrap;
 }
 
-@media (max-width: 1160px) {
-  .brand-copy small,
-  .pulse-strip {
+@media (max-width: 660px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .app-sidebar {
+    grid-row: 2;
+    border-right: 0;
+    border-top: 1px solid var(--border);
+    padding: 4px 8px;
+  }
+  .brand,
+  .sidebar-footer,
+  .sidebar-filters,
+  .nav-count {
     display: none;
   }
-}
-
-@media (max-width: 860px) {
-  .obi-inner {
-    padding: 0 24px;
-    gap: 10px;
-  }
-
-  .obi-nav-item {
-    padding: 0 12px;
-    font-size: 13px;
-  }
-
-  .obi-count,
-  .tool-label {
-    display: none;
-  }
-
-  .obi-cta {
-    padding: 0 11px;
-    font-size: 12.5px;
-  }
-}
-
-@media (max-width: 760px) {
-  .obi-inner {
-    padding: 0 16px;
-  }
-}
-
-@media (max-width: 560px) {
-  .obi-bar {
-    height: 56px;
-  }
-
-  .obi-inner {
-    padding: 0 16px;
-    gap: 8px;
-  }
-
-  .brand :deep(.brand-mark) {
-    width: 30px !important;
-    height: 30px !important;
-  }
-
-  .brand-copy strong {
-    font-size: 15px;
-  }
-
-  .obi-right {
-    gap: 6px;
-  }
-
-  .obi-tool-btn {
-    min-width: 38px;
-    min-height: 38px;
-    padding: 0 8px;
-  }
-
-  .obi-update-pill {
-    min-width: 34px;
-    min-height: 34px;
-    max-width: 108px;
-    padding: 0 8px;
-    font-size: 11.5px;
-  }
-
-  .obi-cta {
-    min-height: 38px;
-    padding: 0 11px;
-    font-size: 12.5px;
-  }
-
-  .obi-nav {
-    position: fixed;
-    inset-inline: 0;
-    bottom: 0;
-    z-index: 40;
-    height: auto;
+  .sidebar-nav {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0;
-    padding: 0 0 env(safe-area-inset-bottom, 0px);
-    background: #171614;
-    border-top: 2px solid var(--obi-bg);
+    gap: 4px;
   }
-
-  .obi-nav-item {
-    flex-direction: column;
+  .nav-link {
     justify-content: center;
-    gap: 3px;
-    min-height: 54px;
-    padding: 6px 4px 4px;
-    font-size: 11.5px;
-    line-height: 1.2;
-    color: #c8c0b3;
-    border-bottom: 3px solid transparent;
+    gap: 5px;
+    min-height: 40px;
+    font-size: 12px;
+    white-space: nowrap;
+    padding: 2px;
   }
-
-  .obi-nav-item.active {
-    background: var(--obi-bg);
-    color: #ffffff;
-    border-bottom-color: var(--obi-active-bar);
+  .nav-settings {
+    margin: 0;
   }
-
-  .obi-alert-dot {
-    position: absolute;
-    top: 8px;
-    right: 22%;
-  }
-
-  .main {
-    padding-bottom: 62px;
+  .settings-indicator {
+    margin-left: 0;
   }
 }
-
-@media (max-width: 440px) {
-  .obi-update-pill {
-    padding: 0;
-    justify-content: center;
+@media (max-width: 360px) {
+  .nav-link {
+    position: relative;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 46px;
   }
-
-  .obi-update-label {
-    display: none;
+  .settings-indicator {
+    position: absolute;
+    top: 6px;
+    left: calc(50% + 12px);
   }
 }
 </style>

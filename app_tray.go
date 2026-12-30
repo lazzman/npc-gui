@@ -46,7 +46,7 @@ func (a *App) startTray() {
 	t := tray.New(a)
 	a.tray = t
 	a.mu.Unlock()
-	runOnMain(func() { t.Start() })
+	runOnMain(func() { t.Start(a.toggleTrayPanel) })
 	a.logf("tray attached")
 	go func() {
 		time.Sleep(2 * time.Second)
@@ -55,9 +55,13 @@ func (a *App) startTray() {
 }
 
 func (a *App) stopTray() {
-	a.mu.Lock()
+	a.mu.RLock()
 	t := a.tray
-	a.mu.Unlock()
+	panel := a.panel
+	a.mu.RUnlock()
+	if panel != nil {
+		panel.cancel()
+	}
 	if t != nil {
 		t.Stop()
 	}
@@ -84,7 +88,14 @@ func (a *App) trayStarted() bool {
 func (a *App) updateTray() {
 	a.mu.RLock()
 	t := a.tray
+	panel := a.panel
 	a.mu.RUnlock()
+	if panel != nil {
+		select {
+		case panel.changed <- struct{}{}:
+		default:
+		}
+	}
 	if t != nil {
 		t.Update()
 	}
@@ -95,6 +106,7 @@ func (a *App) TraySnapshot() tray.Snapshot {
 	snapshot := tray.Snapshot{Version: buildinfo.Version}
 	settings := a.currentSettings()
 	snapshot.LaunchAtLogin = settings.LaunchAtLogin
+	snapshot.Theme = settings.Theme
 	runtimes := map[string]model.RuntimeInfo{}
 	if a.manager != nil {
 		for _, info := range a.manager.List() {
@@ -118,11 +130,12 @@ func (a *App) TraySnapshot() tray.Snapshot {
 				state = info.State
 			}
 			snapshot.Profiles = append(snapshot.Profiles, tray.ProfileItem{
-				ID:     p.ID,
-				Name:   trayProfileName(p),
-				Host:   trayHostOnly(p.Server),
-				State:  state,
-				Active: isProfileActive(state, info.PID),
+				ID:       p.ID,
+				Name:     trayProfileName(p),
+				Host:     trayHostOnly(p.Server),
+				Protocol: p.ConnType,
+				State:    state,
+				Active:   isProfileActive(state, info.PID),
 			})
 		}
 	}

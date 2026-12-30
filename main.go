@@ -20,6 +20,13 @@ func main() {
 	if update.IsHelperInvocation(os.Args) {
 		os.Exit(update.RunHelper(os.Args[1:]))
 	}
+	if len(os.Args) == 2 && os.Args[1] == panelFlag {
+		if err := runTrayPanel(); err != nil {
+			println("Tray panel:", err.Error())
+			os.Exit(1)
+		}
+		return
+	}
 	hidden := false
 	for _, arg := range os.Args[1:] {
 		if arg == "--hidden" {
@@ -36,7 +43,7 @@ func main() {
 		MinWidth:                 1040,
 		MinHeight:                680,
 		StartHidden:              hidden,
-		BackgroundColour:         &options.RGBA{R: 245, G: 243, B: 250, A: 1},
+		BackgroundColour:         &options.RGBA{R: 243, G: 243, B: 245, A: 255},
 		OnStartup:                app.startup,
 		OnShutdown:               app.shutdown,
 		OnBeforeClose:            app.beforeClose,

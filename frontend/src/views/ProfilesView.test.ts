@@ -10,6 +10,7 @@ import {
   type ProfilesSaveResult,
 } from "@/lib/types";
 import { useProfilesStore } from "@/stores/profiles";
+import { useRuntimesStore } from "@/stores/runtimes";
 import ProfilesView from "./ProfilesView.vue";
 
 enableAutoUnmount(afterEach);
@@ -42,10 +43,11 @@ async function renderProfiles(items: Profile[] = [], path = "/profiles") {
   await router.push(path);
   await router.isReady();
   const wrapper = mount(ProfilesView, {
+    attachTo: document.body,
     global: { plugins: [pinia, router], stubs: { teleport: true } },
   });
   await flushPromises();
-  return { wrapper, profiles, router };
+  return { wrapper, profiles, router, runtimes: useRuntimesStore(pinia) };
 }
 
 function mockPreview(...items: Profile[]) {
@@ -58,6 +60,51 @@ function mockPreview(...items: Profile[]) {
     errors: [],
   });
 }
+
+describe("profile process state", () => {
+  it("preserves unsaved edits when staying on the original after copying", async () => {
+    const { wrapper, profiles } = await renderProfiles([profile("office")]);
+    vi.spyOn(backend, "duplicateProfile").mockResolvedValue({
+      profile: profile("office-copy"),
+      pendingRestart: false,
+      result: { ok: true },
+    });
+    await wrapper.get("#pf-name").setValue("编辑中的名称");
+    const copy = wrapper
+      .findAll(".editor-actions button")
+      .find((button) => button.text() === "复制");
+    await copy!.trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".modal-head").text()).toContain("放弃未保存");
+    await wrapper.get(".modal-foot .btn-ghost").trigger("click");
+    expect(profiles.selectedId).toBe("office");
+    expect(profiles.items).toHaveLength(2);
+    expect(wrapper.get<HTMLInputElement>("#pf-name").element.value).toBe(
+      "编辑中的名称",
+    );
+  });
+
+  it("distinguishes errors with a live PID from stopped processes and locks transitions", async () => {
+    const { wrapper, runtimes } = await renderProfiles([profile("office")]);
+    const runtime = {
+      profileId: "office",
+      pid: 123,
+      reconnects: 0,
+      pendingRestart: false,
+    };
+    runtimes.upsert({ ...runtime, state: "error", lastError: "timeout" });
+    await flushPromises();
+    expect(wrapper.get(".editor-actions").text()).toContain("停止");
+    expect(wrapper.get(".editor-actions").text()).not.toContain("启动");
+    runtimes.upsert({ ...runtime, state: "stopping" });
+    await flushPromises();
+    expect(wrapper.find(".list-item .dot-info").exists()).toBe(true);
+    expect(wrapper.findAll(".editor-actions button:disabled")).toHaveLength(2);
+    runtimes.upsert({ ...runtime, pid: 0, state: "error" });
+    await flushPromises();
+    expect(wrapper.get(".editor-actions").text()).toContain("启动");
+  });
+});
 
 describe("first profile", () => {
   it.each(["empty state", "header", "dashboard link"])(
@@ -150,6 +197,33 @@ describe("configuration preview", () => {
 });
 
 describe("command import dialog", () => {
+  it("returns focus after closing the backup menu and clears search locally on Escape", async () => {
+    const { wrapper } = await renderProfiles([
+      profile("office"),
+      profile("home"),
+    ]);
+    const menu = wrapper.get<HTMLDetailsElement>("details.backup-menu");
+    await menu.get("summary").trigger("click");
+    expect(menu.element.open).toBe(true);
+    const escape = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    menu.element.dispatchEvent(escape);
+    await flushPromises();
+    expect(menu.element.open).toBe(false);
+    expect(document.activeElement?.textContent).toContain("备份");
+    const search = wrapper.get<HTMLInputElement>(
+      ".list-head input[type='search']",
+    );
+    await search.setValue("OFFICE");
+    search.element.focus();
+    await search.trigger("keydown", { key: "Escape" });
+    expect(search.element.value).toBe("");
+    expect(document.activeElement).toBe(search.element);
+  });
+
   it.each(["keep", "discard"])(
     "asks before replacing edits made during import: %s",
     async (choice) => {

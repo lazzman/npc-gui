@@ -1024,8 +1024,8 @@ function openManualDownload(): void {
 }
 
 .stage-step.is-active .stage-index {
-  background: var(--saffron);
-  color: #171614;
+  background: var(--ink);
+  color: var(--ink-on);
 }
 
 .stage-step.is-done .stage-index {

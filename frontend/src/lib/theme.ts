@@ -31,9 +31,11 @@ export function watchTheme(preference: () => string): () => void {
     document.documentElement.dataset.theme = resolved;
     document.documentElement.dataset.themeMode = mode;
     document.documentElement.style.colorScheme = resolved;
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", resolved === "dark" ? "#b83515" : "#b83211");
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) {
+      const background = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+      if (background) themeColor.setAttribute("content", background);
+    }
   };
   const stop = watch(preference, apply, { immediate: true });
   let removeSystemListener = (): void => {};

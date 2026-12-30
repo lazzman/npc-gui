@@ -17,8 +17,9 @@ import {
   X,
 } from "lucide-vue-next";
 import type { LogEntry } from "@/lib/types";
+import { connectionTone, isTransitioning } from "@/lib/connection-filter";
+import { useSearchShortcut } from "@/composables/useSearchShortcut";
 import {
-  activeState,
   errorRecoveryHint,
   isErrorLevel,
   levelRank,
@@ -56,6 +57,9 @@ const errorCursor = ref(-1);
 const focusedRow = ref(-1);
 const consoleView = ref<InstanceType<typeof LogConsole> | null>(null);
 const searchInput = ref<HTMLInputElement | null>(null);
+const clearSearch = useSearchShortcut(searchInput, () => {
+  search.value = "";
+});
 let historyRevision = 0;
 
 const levelOptions = [
@@ -80,7 +84,10 @@ const currentRuntime = computed(() => {
 const currentState = computed(() => currentRuntime.value?.state ?? null);
 
 const recoveryHint = computed(() => {
-  if (currentRuntime.value?.state !== "error" || !currentRuntime.value.lastError)
+  if (
+    currentRuntime.value?.state !== "error" ||
+    !currentRuntime.value.lastError
+  )
     return "";
   return errorRecoveryHint(currentRuntime.value.lastError);
 });
@@ -325,17 +332,9 @@ function onRadarRowJump(rowIndex: number): void {
 }
 
 function onSearchKeydown(event: KeyboardEvent): void {
-  if (event.key === "Escape") {
-    if (search.value) {
-      event.preventDefault();
-      search.value = "";
-    }
-    return;
-  }
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "Enter") {
     event.preventDefault();
-    // IME-safe: never step matches while confirming composition candidates (incl. Safari keyCode 229)
-    if (event.isComposing || event.keyCode === 229) return;
     stepMatch(event.shiftKey ? -1 : 1);
   }
 }
@@ -352,7 +351,12 @@ const selectedBusy = computed(
 
 async function restartSelectedProfile(): Promise<void> {
   const id = selected.value;
-  if (id === "all" || runtimes.isBusy(id)) return;
+  if (
+    id === "all" ||
+    runtimes.isBusy(id) ||
+    isTransitioning(currentRuntime.value?.state)
+  )
+    return;
   const name = selectedName.value;
   runtimes.setBusy(id, true);
   try {
@@ -367,12 +371,10 @@ async function restartSelectedProfile(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229)
+    return;
   if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
   const target = event.target as HTMLElement | null;
-  if (event.key === "Escape" && target === searchInput.value && search.value) {
-    search.value = "";
-    return;
-  }
   if (event.key === "F3") {
     if (matchIndices.value.length) {
       event.preventDefault();
@@ -382,22 +384,11 @@ function onKeydown(event: KeyboardEvent): void {
   }
   const typing = Boolean(
     target &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT" ||
-        target.isContentEditable),
+    (target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT" ||
+      target.isContentEditable),
   );
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
-    event.preventDefault();
-    searchInput.value?.focus();
-    searchInput.value?.select();
-    return;
-  }
-  if (!typing && event.key === "/") {
-    event.preventDefault();
-    searchInput.value?.focus();
-    return;
-  }
   if (
     !typing &&
     !event.metaKey &&
@@ -436,15 +427,6 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("keydown", onKeydown);
 });
-
-function dotClassFor(id: string): string {
-  const state = runtimes.get(id).state;
-  if (state === "online") return "dot-online";
-  if (state === "error") return "dot-error";
-  if (state === "stopping") return "dot-info";
-  if (activeState(state)) return "dot-warn";
-  return "";
-}
 
 watch(
   () => route.query.profile,
@@ -501,18 +483,14 @@ watch(
           <button
             class="btn btn-secondary"
             type="button"
-            :disabled="selectedBusy"
+            :disabled="selectedBusy || isTransitioning(currentRuntime?.state)"
             @click="restartSelectedProfile"
           >
             <span v-if="selectedBusy" class="spinner" />
             <RotateCw v-else :size="14" />
             {{ selectedBusy ? "重启中" : "重启" }}
           </button>
-          <button
-            class="btn btn-secondary"
-            type="button"
-            @click="exportLogs"
-          >
+          <button class="btn btn-secondary" type="button" @click="exportLogs">
             <ArrowDownToLine :size="14" /> 导出
           </button>
         </template>
@@ -537,7 +515,9 @@ watch(
             <span>全部连接</span>
             <small>合并所有进程输出</small>
           </span>
-          <span class="source-count mono">{{ logs.all.length.toLocaleString() }}</span>
+          <span class="source-count mono">{{
+            logs.all.length.toLocaleString()
+          }}</span>
         </button>
         <button
           v-for="profile in profiles.items"
@@ -549,7 +529,10 @@ watch(
           @click="selectProfile(profile.id)"
         >
           <span class="source-dot-slot">
-            <span class="dot" :class="dotClassFor(profile.id)" />
+            <span
+              class="dot"
+              :class="connectionTone(runtimes.stateOf(profile.id))"
+            />
           </span>
           <span class="source-copy">
             <span class="ellipsis" :title="profile.name">{{
@@ -584,7 +567,9 @@ watch(
           <div class="search-cluster">
             <div
               class="search-box"
-              :class="{ 'is-invalid': compiledQuery.active && !compiledQuery.valid }"
+              :class="{
+                'is-invalid': compiledQuery.active && !compiledQuery.valid,
+              }"
             >
               <Search :size="13" aria-hidden="true" />
               <input
@@ -603,7 +588,7 @@ watch(
                 class="clear-search"
                 type="button"
                 aria-label="清空日志搜索"
-                @click="search = ''"
+                @click="clearSearch"
               >
                 <X :size="13" aria-hidden="true" />
               </button>
@@ -614,6 +599,7 @@ watch(
                   class="flag-btn mono"
                   :class="{ active: caseSensitive }"
                   :aria-pressed="caseSensitive"
+                  aria-label="区分大小写"
                   title="区分大小写"
                   @click="caseSensitive = !caseSensitive"
                 >
@@ -624,6 +610,7 @@ watch(
                   class="flag-btn mono"
                   :class="{ active: useRegex }"
                   :aria-pressed="useRegex"
+                  aria-label="启用正则表达式"
                   title="启用正则表达式"
                   @click="useRegex = !useRegex"
                 >
@@ -634,6 +621,7 @@ watch(
                   class="flag-btn flag-filter"
                   :class="{ active: filterMatchesOnly }"
                   :aria-pressed="filterMatchesOnly"
+                  aria-label="仅命中：只显示匹配行"
                   title="仅显示匹配行（关闭时保留上下文并高亮定位）"
                   @click="filterMatchesOnly = !filterMatchesOnly"
                 >
@@ -709,7 +697,9 @@ watch(
               @click="toggleFollow"
             >
               <ArrowDownToLine :size="14" aria-hidden="true" />
-              <span class="toolbar-label">{{ follow ? "跟随中" : "跟随" }}</span>
+              <span class="toolbar-label">{{
+                follow ? "跟随中" : "跟随"
+              }}</span>
             </button>
           </div>
         </div>
@@ -748,8 +738,14 @@ watch(
 
         <footer class="console-foot">
           <div class="foot-metrics mono">
-            <span>{{ displayed.length.toLocaleString() }} / {{ total.toLocaleString() }} 行</span>
-            <span v-if="compiledQuery.active && compiledQuery.valid" class="foot-chip is-match">
+            <span
+              >{{ displayed.length.toLocaleString() }} /
+              {{ total.toLocaleString() }} 行</span
+            >
+            <span
+              v-if="compiledQuery.active && compiledQuery.valid"
+              class="foot-chip is-match"
+            >
               命中 {{ matchIndices.length.toLocaleString() }}
             </span>
             <span v-if="errorIndices.length > 0" class="foot-chip is-err">
@@ -851,26 +847,6 @@ watch(
   color: var(--selected-accent);
 }
 
-[data-theme="light"] .source-item.active .dot {
-  background: #c8c1b6;
-}
-
-[data-theme="light"] .source-item.active .dot-online {
-  background: #4ef0aa;
-}
-
-[data-theme="light"] .source-item.active .dot-warn {
-  background: #ffd15c;
-}
-
-[data-theme="light"] .source-item.active .dot-error {
-  background: #ff9c87;
-}
-
-[data-theme="light"] .source-item.active .dot-info {
-  background: #8ec5ff;
-}
-
 .source-icon {
   display: grid;
   place-items: center;
@@ -930,6 +906,7 @@ watch(
 }
 
 .console-panel {
+  container: log-console / inline-size;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -938,17 +915,19 @@ watch(
 }
 
 .console-toolbar {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 9px 12px;
-  border-bottom: 1.5px solid var(--border);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
 
 .search-cluster {
+  flex: 1 1 280px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -956,8 +935,10 @@ watch(
 
 .toolbar-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
+  margin-left: auto;
   white-space: nowrap;
 }
 
@@ -965,11 +946,11 @@ watch(
   display: flex;
   align-items: center;
   gap: 5px;
-  flex: 1;
+  flex: 1 1 260px;
   min-width: 0;
   min-height: 34px;
   padding: 2px 4px 2px 8px;
-  border: 1.5px solid var(--control-border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--bg-soft);
   color: var(--text-3);
@@ -978,8 +959,12 @@ watch(
     box-shadow var(--speed) var(--ease);
 }
 
+.search-box > svg {
+  flex: none;
+}
+
 .search-box:hover {
-  border-color: var(--border-strong);
+  border-color: var(--text-3);
 }
 
 .search-box:focus-within {
@@ -993,8 +978,8 @@ watch(
 }
 
 .search-input {
-  min-width: 64px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 28px;
   border: 0;
   outline: 0;
@@ -1070,7 +1055,7 @@ watch(
   flex: none;
   min-height: 34px;
   padding: 2px;
-  border: 1.5px solid var(--border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-soft);
 }
@@ -1120,12 +1105,12 @@ watch(
   gap: 5px;
   height: 34px;
   padding: 0 10px;
-  border: 1.5px solid var(--border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-soft);
   color: var(--text-2);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   transition:
     background var(--speed) var(--ease),
@@ -1183,6 +1168,12 @@ watch(
   flex: none;
 }
 
+.regex-error-tip span {
+  overflow-wrap: anywhere;
+  max-height: 4.5em;
+  overflow: auto;
+}
+
 .console-wrap {
   flex: 1;
   min-height: 0;
@@ -1191,6 +1182,7 @@ watch(
 
 .console-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1202,6 +1194,8 @@ watch(
 
 .foot-metrics {
   display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   flex: none;
@@ -1233,19 +1227,40 @@ watch(
   min-width: 0;
 }
 
-@media (max-width: 1180px) {
-  .console-toolbar {
-    grid-template-columns: auto minmax(0, 1fr);
-    row-gap: 8px;
-  }
-
-  .toolbar-right {
-    justify-self: end;
-  }
-
+@container log-console (max-width: 950px) {
   .search-cluster {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
     order: 3;
+  }
+}
+
+@container log-console (max-width: 620px) {
+  .console-toolbar :deep(.segmented-item),
+  .toolbar-btn {
+    padding-inline: 7px;
+  }
+  .console-foot {
+    gap: 6px 10px;
+  }
+  .foot-note {
+    flex-basis: 100%;
+    order: 3;
+  }
+}
+
+@container log-console (max-width: 500px) {
+  .console-toolbar :deep(.segmented) {
+    width: 100%;
+  }
+  .console-toolbar :deep(.segmented-item) {
+    flex: 1;
+  }
+  .toolbar-right {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .toolbar-right .is-error-jump {
+    margin-right: auto;
   }
 }
 
@@ -1273,7 +1288,7 @@ watch(
 
   .source-item {
     width: auto;
-    max-width: none;
+    max-width: 78%;
     flex: none;
     padding: 6px 10px 6px 6px;
     white-space: nowrap;
@@ -1285,9 +1300,13 @@ watch(
     height: 20px;
   }
 
-  .source-copy small,
+  .source-copy small:not(.source-state),
   .source-count {
     display: none;
+  }
+
+  .source-copy .source-state {
+    font-size: 11px;
   }
 }
 
@@ -1298,28 +1317,7 @@ watch(
 
   .toolbar-btn {
     min-height: 36px;
-    padding: 0 10px;
-  }
-
-  .console-toolbar {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .console-toolbar :deep(.segmented) {
-    width: 100%;
-  }
-
-  .console-toolbar :deep(.segmented-item) {
-    flex: 1;
-  }
-
-  .toolbar-right {
-    justify-self: stretch;
-    flex-wrap: wrap;
-  }
-
-  .search-cluster {
-    flex-wrap: wrap;
+    padding: 0 7px;
   }
 
   .flag-filter span {
@@ -1336,15 +1334,15 @@ watch(
     width: 32px;
     height: 32px;
   }
+}
 
-  .console-foot {
-    flex-wrap: wrap;
-    gap: 6px 10px;
+@media (max-width: 360px) {
+  .toolbar-right .toolbar-btn:not(.is-error-jump) {
+    padding-inline: 6px;
+    gap: 3px;
   }
-
-  .foot-note {
-    flex-basis: 100%;
-    order: 3;
+  .toolbar-btn:not(.is-error-jump) svg {
+    display: none;
   }
 }
 </style>

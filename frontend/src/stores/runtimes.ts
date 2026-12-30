@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { RuntimeInfo } from '@/lib/types'
+import { hasActiveProcess } from '@/lib/connection-filter'
 
 export const useRuntimesStore = defineStore('runtimes', () => {
   const map = ref<Record<string, RuntimeInfo>>({})
@@ -9,9 +10,7 @@ export const useRuntimesStore = defineStore('runtimes', () => {
   const list = computed(() => Object.values(map.value))
   const runningCount = computed(
     () =>
-      list.value.filter((item) =>
-        ['starting', 'running', 'online', 'reconnecting', 'stopping'].includes(item.state),
-      ).length,
+      list.value.filter(hasActiveProcess).length,
   )
   const onlineCount = computed(() => list.value.filter((item) => item.state === 'online').length)
   const errorCount = computed(() => list.value.filter((item) => item.state === 'error').length)

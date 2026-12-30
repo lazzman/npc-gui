@@ -51,12 +51,14 @@ A browser can call the real Go backend at http://localhost:34115. The frontend m
 - [ ] Starting an unreachable server moves state from starting to reconnecting and streams logs.
 - [ ] After stop, the process disappears within 5 seconds and the runtime PID file is removed.
 - [ ] Two profiles run in parallel with independent state, logs, and PIDs.
-- [ ] After stop, the card shows PID -- and does not retain the old PID.
+- [ ] After stop, the inspector shows “未运行” instead of the old PID. A failed connection with a live process still offers Stop.
 - [ ] Without the tray, closing the window with running connections asks for confirmation; confirming stops all connections and exits, while cancelling keeps the application running.
 - [ ] Selecting follow-system, light, or dark persists across restarts; follow-system changes when the operating system changes appearance.
 - [ ] A normal exit leaves no npc processes.
 - [ ] Enabling launch at login creates ~/Library/LaunchAgents/com.npcgui.desktop.plist on macOS, an HKCU Run value on Windows, or ~/.config/autostart/npc-gui.desktop on Linux.
 - [ ] Starting with --hidden keeps the window hidden (and hides the Dock icon on macOS while the tray is enabled); the tray icon is available and can show the window and restore the Dock icon.
+- [ ] On macOS, Windows, and Linux, open the tray panel by activating the icon or choosing the panel entry in the native menu. Check counts, state filters, repeated names, scrolling past eight connections, refresh, settings, and launch at login. Escape dismisses a pending confirmation or error before closing the panel; clicking outside closes only the panel.
+- [ ] Toggle a connection from either window and confirm that the other reflects its actual state. Selecting its name in the panel opens that connection in the main inspector. Canceling stop-all leaves all connections running; confirming it stops them.
 - [ ] The tray menu provides start-all, stop-all, per-profile toggle (inline for up to 8 profiles, folded into a submenu when more than 8 exist), launch-at-login toggle, and quit.
 - [ ] With close-to-tray enabled, closing the window hides it (and hides the Dock icon on macOS) while npc keeps running; showing the window from the tray or reopening the app restores both the window and Dock icon, and quitting from the tray or macOS Dock stops all processes and exits.
 - [ ] Connection errors, recovery, and new client versions produce desktop notifications; disabling notifications stops them.
@@ -67,6 +69,7 @@ A browser can call the real Go backend at http://localhost:34115. The frontend m
 
 - [ ] All-logs and per-profile logs switch correctly.
 - [ ] Level and keyword filters produce correct results.
+- [ ] On the dashboard, profile editor and log page, `/` or Cmd/Ctrl+F focuses search, Escape clears it, and shortcuts do not steal focus from an open dialog. At the minimum window size, match navigation does not overlap the search flags.
 - [ ] Follow mode and scrolling behave correctly.
 - [ ] Clearing affects only the active profile.
 - [ ] Exported files match the visible log content.

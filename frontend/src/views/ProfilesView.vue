@@ -15,7 +15,8 @@ import {
 import type { Profile, RuntimeInfo } from "@/lib/types";
 import { emptyProfile } from "@/lib/types";
 import { backend, errorMessage } from "@/lib/backend";
-import { activeState } from "@/lib/format";
+import { connectionTone } from "@/lib/connection-filter";
+import { useSearchShortcut } from "@/composables/useSearchShortcut";
 import { useAppStore } from "@/stores/app";
 import { useProfilesStore } from "@/stores/profiles";
 import { useRuntimesStore } from "@/stores/runtimes";
@@ -44,6 +45,9 @@ const exportOpen = ref(false);
 const exportIncludeSecrets = ref(false);
 const exporting = ref(false);
 const searchInput = ref<HTMLInputElement | null>(null);
+const clearSearch = useSearchShortcut(searchInput, () => {
+  profiles.search = "";
+});
 const firstProfile = computed(() => !profiles.items.length && !creating.value);
 const deleteTarget = ref<Profile | null>(null);
 const discardOpen = ref(false);
@@ -149,7 +153,11 @@ function cancelDiscard(): void {
 }
 
 const removeRouteGuard = router.beforeEach((to, from) => {
-  if (from.name !== "profiles" || to.name === "profiles" || !editorDirty.value) {
+  if (
+    from.name !== "profiles" ||
+    to.name === "profiles" ||
+    !editorDirty.value
+  ) {
     return true;
   }
   discardOpen.value = true;
@@ -200,37 +208,12 @@ async function confirmExportProfiles(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229)
+    return;
+  if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
   if (event.key === "Escape" && backupMenu.value?.open) {
     backupMenu.value.open = false;
-    return;
-  }
-  const target = event.target as HTMLElement | null;
-  if (
-    event.key === "Escape" &&
-    target === searchInput.value &&
-    profiles.search
-  ) {
-    profiles.search = "";
-    return;
-  }
-  const typing = Boolean(
-    target &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT" ||
-        target.isContentEditable),
-  );
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
-    if (searchInput.value) {
-      event.preventDefault();
-      searchInput.value.focus();
-      searchInput.value.select();
-    }
-    return;
-  }
-  if (!typing && event.key === "/" && searchInput.value) {
-    event.preventDefault();
-    searchInput.value.focus();
+    backupMenu.value.querySelector("summary")?.focus();
   }
 }
 
@@ -285,7 +268,7 @@ async function duplicate(): Promise<void> {
     const result = await profiles.duplicate(source.id);
     if (result.result.ok) {
       app.toast("success", "已复制连接", result.profile.name);
-      selectNow(result.profile.id);
+      requestSelect(result.profile.id);
     } else {
       app.toast("error", "复制失败", result.result.message);
     }
@@ -408,14 +391,6 @@ function importDone(id: string): void {
   else selectNow(id);
 }
 
-function statusDot(id: string): string {
-  const runtime = runtimes.get(id);
-  if (runtime.state === "online") return "dot-online";
-  if (runtime.state === "error") return "dot-error";
-  if (activeState(runtime.state)) return "dot-warn";
-  return "";
-}
-
 onMounted(() => {
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("pointerdown", onPointerDown);
@@ -477,9 +452,7 @@ watch(
       </div>
       <div class="page-actions">
         <details ref="backupMenu" class="backup-menu">
-          <summary class="btn btn-ghost">
-            <FileJson :size="14" /> 备份
-          </summary>
+          <summary class="btn btn-ghost"><FileJson :size="14" /> 备份</summary>
           <div class="backup-popover">
             <button
               v-if="profiles.items.length"
@@ -584,7 +557,7 @@ watch(
               class="clear-search"
               type="button"
               aria-label="清空搜索"
-              @click="profiles.search = ''"
+              @click="clearSearch"
             >
               <X :size="13" />
             </button>
@@ -607,14 +580,23 @@ watch(
             :key="profile.id"
             class="list-item"
             :class="{ active: !creating && profile.id === profiles.selectedId }"
-            :aria-current="!creating && profile.id === profiles.selectedId || undefined"
+            :aria-current="
+              (!creating && profile.id === profiles.selectedId) || undefined
+            "
             type="button"
             @click="requestSelect(profile.id)"
           >
-            <span class="dot" :class="statusDot(profile.id)" />
+            <span
+              class="dot"
+              :class="connectionTone(runtimes.stateOf(profile.id))"
+            />
             <span class="list-copy">
-              <span class="list-name" :title="profile.name">{{ profile.name || "未命名连接" }}</span>
-              <span class="list-server mono" :title="profile.server">{{ profile.server }}</span>
+              <span class="list-name" :title="profile.name">{{
+                profile.name || "未命名连接"
+              }}</span>
+              <span class="list-server mono" :title="profile.server">{{
+                profile.server
+              }}</span>
             </span>
             <StatusBadge
               :state="runtimes.get(profile.id).state"
@@ -732,7 +714,9 @@ watch(
     <ModalDialog
       :open="exportOpen"
       title="导出全部连接档案"
-      :subtitle="'将导出当前 ' + profiles.items.length + ' 个档案为 JSON 文件。'"
+      :subtitle="
+        '将导出当前 ' + profiles.items.length + ' 个档案为 JSON 文件。'
+      "
       width="440px"
       @close="exportOpen = false"
     >
@@ -837,32 +821,32 @@ watch(
   flex-direction: column;
   gap: 16px;
   padding: 22px 18px;
-  background: #171614;
-  color: #fdfaf4;
-  border-right: 2px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  border-right: 1px solid var(--border);
 }
 .first-profile-aside-head {
   display: flex;
   justify-content: space-between;
-  font-weight: 800;
+  font-weight: 600;
 }
 .first-profile-aside-head span {
-  color: #e5a01a;
+  color: var(--text-2);
   font-weight: 700;
 }
 .first-search {
   opacity: 0.72;
-  background: rgb(253 250 244 / 10%);
-  border-color: rgb(253 250 244 / 24%);
-  color: #cfc8bc;
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-3);
 }
 .first-profile-aside-note {
   margin-top: auto;
-  color: #cfc8bc;
+  color: var(--text-3);
   font-size: 12px;
   line-height: 1.7;
   padding-top: 16px;
-  border-top: 1px solid rgb(253 250 244 / 18%);
+  border-top: 1px solid var(--border);
 }
 .first-profile-editor {
   display: flex;
@@ -944,7 +928,7 @@ watch(
   min-width: 0;
   min-height: 34px;
   padding: 0 9px;
-  border: 1.5px solid var(--control-border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--bg-soft);
   color: var(--text-3);
@@ -954,7 +938,7 @@ watch(
 }
 
 .search-box:hover {
-  border-color: var(--border-strong);
+  border-color: var(--text-3);
 }
 
 .search-box:focus-within {
@@ -1056,26 +1040,6 @@ watch(
   flex: none;
 }
 
-[data-theme="light"] .list-item.active > .dot {
-  background: #c8c1b6;
-}
-
-[data-theme="light"] .list-item.active > .dot-online {
-  background: #4ef0aa;
-}
-
-[data-theme="light"] .list-item.active > .dot-warn {
-  background: #ffd15c;
-}
-
-[data-theme="light"] .list-item.active > .dot-error {
-  background: #ff9c87;
-}
-
-[data-theme="light"] .list-item.active > .dot-info {
-  background: #8ec5ff;
-}
-
 .list-copy {
   display: flex;
   flex-direction: column;
@@ -1106,31 +1070,6 @@ watch(
   padding: 0 7px;
   border: 0;
   background: transparent;
-}
-
-[data-theme="light"] .list-item.active :deep(.status-ok) {
-  color: #4ef0aa;
-  border: 1px solid #4ef0aa;
-}
-
-[data-theme="light"] .list-item.active :deep(.status-error) {
-  color: #ff9c87;
-  border: 1px solid #ff9c87;
-}
-
-[data-theme="light"] .list-item.active :deep(.status-warn) {
-  color: #ffd15c;
-  border: 1px solid #ffd15c;
-}
-
-[data-theme="light"] .list-item.active :deep(.status-info) {
-  color: #8ec5ff;
-  border: 1px solid #8ec5ff;
-}
-
-[data-theme="light"] .list-item.active :deep(.status-muted) {
-  color: #d6d0c4;
-  border: 1px solid rgb(255 255 255 / 34%);
 }
 
 .export-option {

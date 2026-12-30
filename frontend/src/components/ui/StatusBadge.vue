@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { stateLabel } from "@/lib/format";
+import { connectionTone } from "@/lib/connection-filter";
 import type { RunState } from "@/lib/types";
 
 const props = withDefaults(
@@ -29,28 +30,11 @@ const tone = computed(() => {
       return "muted";
   }
 });
-
-const dotClass = computed(() => {
-  switch (props.state) {
-    case "online":
-      return "dot-online";
-    case "starting":
-    case "running":
-    case "reconnecting":
-      return "dot-warn";
-    case "error":
-      return "dot-error";
-    case "stopping":
-      return "dot-info";
-    default:
-      return "";
-  }
-});
 </script>
 
 <template>
   <span class="status" :class="['status-' + tone, { compact }]">
-    <span v-if="showDot" class="dot" :class="dotClass" />
+    <span v-if="showDot" class="dot" :class="connectionTone(state)" />
     <span>{{ label || stateLabel(state) }}</span>
   </span>
 </template>
@@ -62,13 +46,12 @@ const dotClass = computed(() => {
   gap: 6px;
   height: 24px;
   padding: 0 8px;
-  border: 1.5px solid var(--border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text-2);
   font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -80,7 +63,7 @@ const dotClass = computed(() => {
 
 .status-ok {
   color: var(--ok);
-  border-color: var(--ok);
+  border-color: var(--ok-border);
   background: var(--ok-soft);
 }
 
@@ -92,7 +75,7 @@ const dotClass = computed(() => {
 
 .status-error {
   color: var(--error);
-  border-color: var(--error);
+  border-color: var(--error-border);
   background: var(--error-soft);
 }
 

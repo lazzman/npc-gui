@@ -35,6 +35,10 @@ function subscribe(): void {
   if (subscribed) return;
   subscribed = true;
   subscriptions = [
+    onBackendEvent<{ action: string; id: string }>("tray:navigate", ({ action, id }) => {
+      if (action === "settings") void router.push({ name: "settings" });
+      if (action === "inspect" && id) void router.push({ name: "dashboard", query: { id } });
+    }),
     onBackendEvent<RuntimeInfo>("runtime:state", (info) => {
       if (info.state === "starting") logs.clear(info.profileId);
       runtimes.upsert(info);

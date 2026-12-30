@@ -825,9 +825,9 @@ function skip(): void {
   flex-direction: column;
   padding: 46px 52px 34px;
   overflow: hidden;
-  border-right: 2px solid var(--obi-border);
-  background: var(--obi-bg);
-  color: var(--obi-text);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
 }
 
 .visual-grid {
@@ -846,7 +846,7 @@ function skip(): void {
   align-items: center;
   gap: 8px;
   margin-left: auto;
-  color: var(--obi-text-muted);
+  color: var(--text-3);
   font-size: 12px;
   font-weight: 600;
 }
@@ -854,16 +854,13 @@ function skip(): void {
   width: 128px;
   min-height: 34px;
   font-size: 12px;
-  background-color: #171614;
-  border-color: rgb(253 250 244 / 28%);
-  color: #fdfaf4;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%23fdfaf4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-color: var(--surface);
 }
 
 .visual-brand {
   font-family: var(--font-display);
   font-size: 17px;
-  font-weight: 800;
+  font-weight: 620;
   letter-spacing: 0.04em;
 }
 
@@ -877,19 +874,19 @@ function skip(): void {
 .visual-copy h1 {
   margin-top: 12px;
   font-family: var(--font-display);
-  font-size: clamp(38px, 4.4vw, 60px);
+  font-size: clamp(30px, 3.5vw, 44px);
   line-height: 1.04;
   letter-spacing: -0.03em;
-  font-weight: 800;
-  color: #fdfaf4;
+  font-weight: 620;
+  color: var(--text);
 }
 
 .visual-copy h1 span {
   display: inline-block;
   margin-top: 6px;
   padding: 2px 10px 6px;
-  background: #171614;
-  color: #f0b132;
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .visual-points {
@@ -911,10 +908,10 @@ function skip(): void {
   width: 34px;
   height: 34px;
   flex: none;
-  border: 1.5px solid #171614;
+  border: 1.5px solid var(--surface-2);
   border-radius: var(--radius-sm);
-  background: #171614;
-  color: #f0b132;
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .visual-point div {
@@ -925,12 +922,12 @@ function skip(): void {
 
 .visual-point strong {
   font-size: 13px;
-  font-weight: 800;
-  color: #fdfaf4;
+  font-weight: 620;
+  color: var(--text);
 }
 
 .visual-point small {
-  color: var(--obi-text-muted);
+  color: var(--text-3);
   font-size: 12px;
 }
 
@@ -938,11 +935,11 @@ function skip(): void {
   position: relative;
   display: flex;
   justify-content: space-between;
-  color: var(--obi-text-muted);
+  color: var(--text-3);
   font-size: 12px;
   font-weight: 600;
   padding-top: 16px;
-  border-top: 1.5px solid rgb(23 22 20 / 35%);
+  border-top: 1.5px solid var(--border);
 }
 
 .setup-panel {

@@ -4,7 +4,6 @@ import BrandMark from "./BrandMark.vue";
 
 <template>
   <div class="boot-screen">
-    <div class="boot-obi" aria-hidden="true" />
     <div class="boot-inner">
       <BrandMark :size="58" />
       <h1>NPC GUI</h1>
@@ -22,15 +21,6 @@ import BrandMark from "./BrandMark.vue";
   place-items: center;
   overflow: hidden;
   background: var(--bg);
-}
-
-.boot-obi {
-  position: fixed;
-  top: 0;
-  inset-inline: 0;
-  height: 8px;
-  background: var(--obi-bg);
-  border-bottom: 2px solid var(--obi-border);
 }
 
 .boot-inner {
@@ -69,7 +59,7 @@ import BrandMark from "./BrandMark.vue";
   display: block;
   width: 44%;
   height: 100%;
-  background: var(--obi-bg);
+  background: var(--ink);
   animation: boot-slide 1.2s var(--ease) infinite;
 }
 

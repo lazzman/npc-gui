@@ -6,7 +6,7 @@ type WailsApp = Record<string, WailsMethod>
 
 declare global {
   interface Window {
-    go?: { main?: { App?: WailsApp } }
+    go?: { main?: { App?: WailsApp; TrayPanel?: WailsApp } }
     runtime?: {
       EventsOn?: (name: string, cb: (...args: unknown[]) => void) => void
       EventsOff?: (name: string) => void

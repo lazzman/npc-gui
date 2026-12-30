@@ -36,47 +36,65 @@ function toggle(): void {
 <style scoped>
 .switch {
   position: relative;
-  width: 38px;
+  display: inline-flex;
+  align-items: center;
+  width: 36px;
   height: 22px;
   flex: none;
-  padding: 0;
-  border: 1.5px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--surface-2);
+  padding: 2px;
+  border: 1px solid var(--switch-off);
+  border-radius: 11px;
+  background: var(--switch-off);
   transition:
     background var(--speed) var(--ease),
     border-color var(--speed) var(--ease);
 }
 
-.switch-thumb {
+.switch::before {
+  content: "";
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 15px;
-  height: 15px;
-  border-radius: 2px;
-  background: var(--text-3);
+  inset: -5px -2px;
+}
+
+.switch-thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
   transition:
     transform var(--speed) var(--ease),
     background var(--speed) var(--ease);
 }
 
 .switch.on {
-  border-color: var(--accent-btn);
-  background: var(--accent-btn);
+  border-color: var(--ink);
+  background: var(--ink);
 }
 
 .switch.on .switch-thumb {
-  transform: translateX(16px);
-  background: var(--accent-on);
+  transform: translateX(14px);
+  background: var(--ink-on);
 }
 
 .switch:enabled:hover {
   border-color: var(--accent);
 }
-
+.switch:enabled:active .switch-thumb {
+  scale: 0.9;
+}
 .switch:disabled {
-  opacity: 0.45;
+  opacity: 0.55;
   cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  .switch,
+  .switch.on {
+    border-color: ButtonText;
+  }
+  .switch-thumb {
+    border: 2px solid ButtonText;
+  }
 }
 </style>

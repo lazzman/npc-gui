@@ -275,6 +275,26 @@ func makeProfiles(n int) []ProfileItem {
 	return out
 }
 
+func TestPanelEntryPreservesNativeMenu(t *testing.T) {
+	backend := &fakeBackend{}
+	controller := newFakeController(Snapshot{Profiles: makeProfiles(2)})
+	tr := newWithBackend(controller, backend)
+	opened := make(chan struct{}, 1)
+	tr.openPanel = func() { opened <- struct{}{} }
+	tr.initMenu()
+	defer tr.Stop()
+	panel := backend.findByTitle("连接面板")
+	if panel == nil || backend.findByTitle("显示主窗口") == nil || backend.findByTitle("退出 NPC 客户端") == nil {
+		t.Fatal("missing panel or fallback menu actions")
+	}
+	panel.triggerClick()
+	select {
+	case <-opened:
+	case <-time.After(time.Second):
+		t.Fatal("panel entry did not open the panel")
+	}
+}
+
 func TestTrayEmptyProfiles(t *testing.T) {
 	ctrl := newFakeController(Snapshot{Version: "1.2.3"})
 	backend := &fakeBackend{}
