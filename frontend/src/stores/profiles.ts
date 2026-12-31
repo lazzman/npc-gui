@@ -13,6 +13,7 @@ export const useProfilesStore = defineStore("profiles", () => {
   const importCommitInFlight = ref(false);
   const importDialogSeq = ref(0);
   const selectedId = ref("");
+  const dashboardDetailId = ref("");
   const search = ref("");
 
   function requestImportDialog(): void {
@@ -39,6 +40,9 @@ export const useProfilesStore = defineStore("profiles", () => {
     if (!next.some((p) => p.id === selectedId.value)) {
       selectedId.value = next[0]?.id ?? "";
     }
+    if (!next.some((p) => p.id === dashboardDetailId.value)) {
+      dashboardDetailId.value = "";
+    }
   }
 
   function upsert(profile: Profile): void {
@@ -51,6 +55,7 @@ export const useProfilesStore = defineStore("profiles", () => {
   function remove(id: string): void {
     items.value = items.value.filter((p) => p.id !== id);
     if (selectedId.value === id) selectedId.value = items.value[0]?.id ?? "";
+    if (dashboardDetailId.value === id) dashboardDetailId.value = "";
   }
 
   function select(id: string): void {
@@ -121,6 +126,7 @@ export const useProfilesStore = defineStore("profiles", () => {
     importDialogSeq,
     requestImportDialog,
     selectedId,
+    dashboardDetailId,
     search,
     filtered,
     selected,

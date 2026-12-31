@@ -4,9 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import {
   connectionFilter,
   connectionFilters,
-  connectionTone,
   hasActiveProcess,
-  isTransitioning,
   matchesConnectionFilter,
 } from "@/lib/connection-filter";
 import {
@@ -20,8 +18,6 @@ import {
   RefreshCw,
   RotateCw,
   ShieldAlert,
-  Server,
-  TerminalSquare,
   TriangleAlert,
   X,
 } from "lucide-vue-next";
@@ -33,10 +29,8 @@ import { useNow } from "@/composables/useNow";
 import { useSearchShortcut } from "@/composables/useSearchShortcut";
 import {
   connTypeLabel,
-  errorRecoveryHint,
   formatBytes,
   formatDateTime,
-  formatDuration,
   formatEta,
   formatPercent,
   formatSpeed,
@@ -44,11 +38,11 @@ import {
   isErrorLevel,
   levelLabel,
   relativeTime,
-  stateLabel,
 } from "@/lib/format";
 import { backend, errorMessage } from "@/lib/backend";
 import type { Profile, RuntimeInfo } from "@/lib/types";
 import ProfileCard from "@/components/profiles/ProfileCard.vue";
+import ConnectionDetails from "@/components/profiles/ConnectionDetails.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import ProgressBar from "@/components/ui/ProgressBar.vue";
 import ModalDialog from "@/components/ui/ModalDialog.vue";
@@ -77,9 +71,7 @@ const filtered = computed(
 const statusLabel = computed(
   () => connectionFilters.find(({ key }) => key === statusFilter.value)?.label,
 );
-const inspectedId = ref(profiles.selectedId);
 const listEl = ref<HTMLElement | null>(null);
-const inspectorEl = ref<HTMLElement | null>(null);
 const dismissedUpdate = ref(
   typeof window !== "undefined"
     ? window.sessionStorage.getItem("npc_dismissed_update") || ""
@@ -105,15 +97,6 @@ const visibleConnections = computed<
     );
 });
 
-const inspected = computed(
-  () =>
-    visibleConnections.value.find(
-      ({ profile }) => profile.id === inspectedId.value,
-    ) ?? visibleConnections.value[0],
-);
-const inspectedLogs = computed(() =>
-  inspected.value ? logs.get(inspected.value.profile.id).slice(-5) : [],
-);
 const alerts = computed(() => logs.alerts.slice(-6).reverse());
 const profileName = (id?: string) =>
   profiles.items.find((profile) => profile.id === id)?.name || "未知连接";
@@ -129,32 +112,50 @@ watch(
   () => route.query.id,
   async (id) => {
     if (typeof id !== "string" || route.name !== "dashboard") return;
-    query.value = "";
-    if (profiles.items.some((profile) => profile.id === id)) {
-      inspectedId.value = id;
-      profiles.select(id);
+    if (!profiles.items.some((profile) => profile.id === id)) {
+      await router.replace({
+        name: "dashboard",
+        query:
+          statusFilter.value === "all" ? {} : { status: statusFilter.value },
+      });
+      return;
     }
+    query.value = "";
+    profiles.dashboardDetailId = id;
+    profiles.select(id);
     await router.replace({ name: "dashboard" });
     await nextTick();
-    listEl.value
-      ?.querySelector(".is-selected")
-      ?.scrollIntoView?.({ block: "nearest" });
+    if (profiles.dashboardDetailId !== id) return;
+    const trigger = listEl.value?.querySelector<HTMLButtonElement>(
+      '.connection-trigger[aria-expanded="true"]',
+    );
+    trigger?.focus({ preventScroll: true });
+    if (trigger) revealConnection(trigger);
   },
   { immediate: true },
 );
 
-watch(
-  () => inspected.value?.profile.id,
-  () => {
-    if (inspectorEl.value) inspectorEl.value.scrollTop = 0;
-  },
-);
+function revealConnection(trigger: HTMLButtonElement): void {
+  const viewport = trigger.closest("main")?.getBoundingClientRect();
+  if (!viewport) return;
+  const row = trigger.getBoundingClientRect();
+  if (row.top < viewport.top || row.bottom + 96 > viewport.bottom) {
+    trigger.scrollIntoView?.({ block: "start", inline: "nearest" });
+  }
+}
 
-function selectRow(profileId: string): void {
-  inspectedId.value = profileId;
+async function toggleDetails(
+  profileId: string,
+  trigger: HTMLButtonElement,
+): Promise<void> {
+  if (profiles.dashboardDetailId === profileId) {
+    profiles.dashboardDetailId = "";
+    return;
+  }
+  profiles.dashboardDetailId = profileId;
   profiles.select(profileId);
-  if (window.innerWidth < 960)
-    inspectorEl.value?.scrollIntoView?.({ block: "start" });
+  await nextTick();
+  if (trigger.isConnected) revealConnection(trigger);
 }
 
 function clearFilters(): void {
@@ -262,6 +263,7 @@ function dismissUpdateBanner(): void {
 }
 
 function edit(profile: Profile): void {
+  profiles.dashboardDetailId = profile.id;
   profiles.select(profile.id);
   void router.push({ name: "profiles", query: { id: profile.id } });
 }
@@ -381,10 +383,7 @@ async function confirmApplyUpdate(): Promise<void> {
 </script>
 
 <template>
-  <div
-    class="dashboard-shell"
-    :class="{ 'has-connections': profiles.items.length }"
-  >
+  <div class="dashboard-shell">
     <div class="dashboard-list">
       <header class="dashboard-bar">
         <h1>
@@ -472,22 +471,40 @@ async function confirmApplyUpdate(): Promise<void> {
       </div>
       <template v-if="profiles.items.length">
         <section ref="listEl" class="connection-list" aria-label="连接清单">
-          <ProfileCard
-            v-for="{ profile, runtime } in visibleConnections"
-            :key="profile.id"
-            :profile="profile"
-            :runtime="runtime"
-            :now="now"
-            :selected="inspected?.profile.id === profile.id"
-            :busy="globalBusy || runtimes.isBusy(profile.id)"
-            @select="selectRow(profile.id)"
-            @start="start(profile)"
-            @stop="stop(profile)"
-            @restart="restart(profile)"
-            @edit="edit(profile)"
-          />
+          <ul
+            v-if="visibleConnections.length"
+            class="connection-items"
+            role="list"
+          >
+            <ProfileCard
+              v-for="{ profile, runtime } in visibleConnections"
+              :key="profile.id"
+              :profile="profile"
+              :runtime="runtime"
+              :now="now"
+              :expanded="profiles.dashboardDetailId === profile.id"
+              :busy="globalBusy || runtimes.isBusy(profile.id)"
+              @toggle="toggleDetails(profile.id, $event)"
+              @start="start(profile)"
+              @stop="stop(profile)"
+              @restart="restart(profile)"
+              @edit="edit(profile)"
+            >
+              <ConnectionDetails
+                :profile="profile"
+                :runtime="runtime"
+                :entries="logs.get(profile.id)"
+                :now="now"
+                :busy="globalBusy || runtimes.isBusy(profile.id)"
+                @edit="edit(profile)"
+                @restart="restart(profile)"
+                @logs="openLogs(profile)"
+                @error-logs="openErrorLogs(profile)"
+              />
+            </ProfileCard>
+          </ul>
           <EmptyState
-            v-if="!visibleConnections.length"
+            v-else
             title="没有符合条件的连接"
             description="试试其他名称、服务器或连接状态。"
           >
@@ -774,135 +791,6 @@ async function confirmApplyUpdate(): Promise<void> {
         >
       </footer>
     </div>
-    <aside
-      v-if="profiles.items.length"
-      ref="inspectorEl"
-      class="inspector-area"
-      aria-label="连接详情"
-    >
-      <header class="dashboard-bar">
-        <strong>连接详情</strong>
-        <button
-          v-if="inspected"
-          class="text-link"
-          type="button"
-          @click="edit(inspected.profile)"
-        >
-          编辑配置
-        </button>
-      </header>
-      <template v-if="inspected">
-        <div class="inspector-title">
-          <Server :size="22" :stroke-width="1.6" aria-hidden="true" />
-          <h2 class="ellipsis" :title="inspected.profile.name">
-            {{ inspected.profile.name || "未命名连接" }}
-          </h2>
-          <span class="row small muted"
-            ><span
-              class="dot"
-              :class="connectionTone(inspected.runtime.state)"
-            />{{ stateLabel(inspected.runtime.state) }}</span
-          >
-        </div>
-        <div class="row wrap">
-          <button
-            v-if="hasActiveProcess(inspected.runtime)"
-            class="btn btn-secondary btn-sm"
-            type="button"
-            :disabled="
-              globalBusy ||
-              runtimes.isBusy(inspected.profile.id) ||
-              isTransitioning(inspected.runtime.state)
-            "
-            @click="restart(inspected.profile)"
-          >
-            <RotateCw :size="14" /> 重启
-          </button>
-          <button
-            class="btn btn-secondary btn-sm"
-            type="button"
-            @click="openLogs(inspected.profile)"
-          >
-            <TerminalSquare :size="14" /> 查看日志
-          </button>
-        </div>
-        <div v-if="inspected.runtime.state === 'error'" class="inspector-alert">
-          <strong>连接异常</strong>
-          <p v-if="inspected.runtime.lastError">
-            {{ inspected.runtime.lastError }}
-          </p>
-          <p v-if="inspected.runtime.lastError">
-            {{ errorRecoveryHint(inspected.runtime.lastError) }}
-          </p>
-          <button
-            class="text-link"
-            type="button"
-            @click="openErrorLogs(inspected.profile)"
-          >
-            查看错误日志
-          </button>
-        </div>
-        <dl class="inspector-kv">
-          <dt>服务器</dt>
-          <dd>{{ inspected.profile.server }}</dd>
-          <dt>传输协议</dt>
-          <dd>{{ connTypeLabel(inspected.profile.connType) }}</dd>
-          <dt>进程 PID</dt>
-          <dd>
-            {{
-              inspected.runtime.pid ||
-              (hasActiveProcess(inspected.runtime) ? "—" : "未运行")
-            }}
-          </dd>
-          <dt>运行时长</dt>
-          <dd>
-            {{
-              hasActiveProcess(inspected.runtime)
-                ? formatDuration(inspected.runtime.startedAt, now)
-                : "—"
-            }}
-          </dd>
-          <dt>重连次数</dt>
-          <dd>{{ inspected.runtime.reconnects }} 次</dd>
-          <dt>自动重连</dt>
-          <dd>
-            {{ inspected.profile.autoReconnection ? "已开启" : "已关闭" }}
-          </dd>
-          <dt>随应用启动</dt>
-          <dd>{{ inspected.profile.autoStart ? "已开启" : "已关闭" }}</dd>
-          <dt>日志等级</dt>
-          <dd>{{ inspected.profile.logLevel || "info" }}</dd>
-        </dl>
-        <div class="spread">
-          <strong>最近日志</strong>
-          <button
-            class="text-link"
-            type="button"
-            @click="openLogs(inspected.profile)"
-          >
-            查看全部
-          </button>
-        </div>
-        <div v-if="inspectedLogs.length" class="mini-logs mono">
-          <div
-            v-for="entry in inspectedLogs"
-            :key="entry.seq"
-            class="mini-log-line"
-            :class="{
-              'is-err': isErrorLevel(entry.level),
-              'is-warn': entry.level === 'warn',
-            }"
-          >
-            <span class="subtle">{{ formatTime(entry.time) }}</span
-            ><span>{{ entry.text }}</span>
-          </div>
-        </div>
-        <p v-else class="inspector-empty">
-          启动此连接后，最新 5 条日志会显示在这里。
-        </p>
-      </template>
-      <p v-else class="inspector-empty">没有可显示的连接详情。</p>
-    </aside>
     <ModalDialog
       :open="stopAllOpen"
       title="停止全部连接？"
@@ -961,20 +849,15 @@ async function confirmApplyUpdate(): Promise<void> {
 <style scoped>
 .dashboard-shell {
   min-height: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
 }
-.dashboard-shell.has-connections {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(310px, 30.14vw, 434px);
-  height: 100%;
-}
-.dashboard-list,
-.inspector-area {
+.dashboard-list {
   min-width: 0;
-  min-height: 0;
-  overflow: auto;
   padding: 0 clamp(16px, 1.65vw, 26px) 24px;
-}
-.has-connections .dashboard-list {
+  flex: 1;
   display: flex;
   flex-direction: column;
 }
@@ -1077,6 +960,11 @@ async function confirmApplyUpdate(): Promise<void> {
   border-radius: var(--radius-lg);
   overflow: hidden;
 }
+.connection-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .list-footer {
   flex-wrap: wrap;
   padding: 11px 18px;
@@ -1176,89 +1064,9 @@ async function confirmApplyUpdate(): Promise<void> {
   display: grid;
   gap: 16px;
 }
-.empty-import h2,
-.inspector-title h2 {
+.empty-import h2 {
   font-size: 20px;
   font-weight: 620;
-}
-.inspector-area {
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-}
-.inspector-area .dashboard-bar {
-  border-bottom: 1px solid var(--border-soft);
-}
-.inspector-title {
-  margin: 20px 0 16px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.inspector-title h2 {
-  flex: 1;
-  min-width: 0;
-}
-.inspector-title .row {
-  gap: 6px;
-  flex: none;
-}
-.inspector-kv {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 12px 16px;
-  padding-block: 16px;
-  margin: 18px 0;
-  border-block: 1px solid var(--border-soft);
-  font-size: 13.5px;
-}
-.inspector-kv dt {
-  color: var(--text-3);
-}
-.inspector-kv dd {
-  margin: 0;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-.inspector-alert {
-  background: var(--error-soft);
-  border-radius: var(--radius-md);
-  margin-top: 18px;
-  padding: 12px;
-  color: var(--error);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.inspector-alert p {
-  margin-top: 5px;
-}
-.inspector-alert .text-link {
-  text-decoration: underline;
-  color: inherit;
-}
-.inspector-empty {
-  margin-top: 18px;
-  color: var(--text-3);
-  font-size: 13px;
-}
-.mini-logs {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-2);
-  margin-top: 6px;
-}
-.mini-log-line {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 10px;
-  padding-block: 10px;
-  border-bottom: 1px solid var(--border-soft);
-  overflow-wrap: anywhere;
-}
-.mini-log-line.is-err {
-  color: var(--error);
-}
-.mini-log-line.is-warn {
-  color: var(--warn);
 }
 .compact-filters {
   display: none;
@@ -1365,33 +1173,6 @@ async function confirmApplyUpdate(): Promise<void> {
   margin-top: 6px;
   color: var(--text-3);
   font-size: 12px;
-}
-@media (min-width: 960px) and (max-height: 760px) {
-  .inspector-title {
-    margin: 16px 0 12px;
-  }
-  .inspector-kv {
-    row-gap: 9px;
-    padding-block: 12px;
-    margin: 14px 0;
-  }
-  .mini-log-line {
-    padding-block: 8px;
-  }
-}
-@media (max-width: 959px) {
-  .dashboard-shell.has-connections {
-    display: block;
-    height: auto;
-  }
-  .dashboard-list,
-  .inspector-area {
-    overflow: visible;
-  }
-  .inspector-area {
-    border-top: 1px solid var(--border);
-    border-left: 0;
-  }
 }
 @media (max-width: 660px) {
   .compact-filters {

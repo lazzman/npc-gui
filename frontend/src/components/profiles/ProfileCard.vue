@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { ChevronRight, Cable, RotateCw } from "lucide-vue-next";
+import { computed, useId } from "vue";
+import { ChevronRight, RotateCw } from "lucide-vue-next";
 import type { Profile, RuntimeInfo } from "@/lib/types";
 import { connTypeLabel, formatDuration, stateLabel } from "@/lib/format";
 import {
@@ -15,139 +15,173 @@ const props = withDefaults(
     profile: Profile;
     runtime: RuntimeInfo;
     now: number;
-    selected?: boolean;
+    expanded?: boolean;
     busy?: boolean;
   }>(),
-  { selected: false, busy: false },
+  { expanded: false, busy: false },
 );
 
 const emit = defineEmits<{
-  select: [];
+  toggle: [trigger: HTMLButtonElement];
   start: [];
   stop: [];
   restart: [];
   edit: [];
 }>();
+const detailId = useId();
 const active = computed(() => hasActiveProcess(props.runtime));
 const transitioning = computed(() => isTransitioning(props.runtime.state));
 const name = computed(() => props.profile.name || "未命名连接");
+
+function toggle(event: MouseEvent): void {
+  if (event.detail <= 1)
+    emit("toggle", event.currentTarget as HTMLButtonElement);
+}
 </script>
 
 <template>
-  <article
-    class="connection-row"
-    :class="{ 'is-selected': selected }"
-    :aria-busy="busy || transitioning"
-  >
-    <button
-      type="button"
-      class="connection-select"
-      :aria-pressed="selected"
-      :title="name"
-      @click="emit('select')"
-      @dblclick="emit('edit')"
+  <li class="connection-item">
+    <div
+      class="connection-row"
+      :class="{ 'is-expanded': expanded }"
+      :aria-busy="busy || transitioning"
     >
-      <Cable
-        class="row-icon"
-        :size="20"
-        :stroke-width="1.6"
-        aria-hidden="true"
-      />
-      <span class="connection-name">
-        <span class="row-name-line"
-          ><strong class="ellipsis">{{ name }}</strong
-          ><span class="protocol">{{
-            connTypeLabel(profile.connType)
-          }}</span></span
-        >
-        <span class="row-meta"
-          ><span
-            class="dot"
-            :class="connectionTone(runtime.state)"
-            aria-hidden="true"
-          /><span>{{ stateLabel(runtime.state) }}</span
-          ><span class="ellipsis" :title="profile.server">{{
-            profile.server
-          }}</span></span
-        >
-      </span>
-      <span
-        v-if="runtime.state === 'error' && runtime.lastError"
-        class="row-failure ellipsis"
-        :title="runtime.lastError"
-        >{{
-          /timeout|deadline/i.test(runtime.lastError)
-            ? "连接超时"
-            : runtime.lastError
-        }}</span
+      <button
+        type="button"
+        class="connection-trigger"
+        :aria-expanded="expanded"
+        :aria-controls="detailId"
+        :title="name + (expanded ? ' · 收起详情' : ' · 展开详情')"
+        @click="toggle"
+        @dblclick="emit('edit')"
       >
-      <span v-else-if="runtime.startedAt && active" class="uptime">{{
-        formatDuration(runtime.startedAt, now)
-      }}</span>
-      <ChevronRight class="row-chevron" :size="15" aria-hidden="true" />
-    </button>
-    <button
-      v-if="active && runtime.pendingRestart"
-      class="btn btn-ghost btn-sm mini-btn is-restart"
-      :aria-label="'重启' + name + '以应用配置'"
-      title="配置已变更，重启以应用新配置"
-      type="button"
-      :disabled="busy || transitioning"
-      @click="emit('restart')"
-    >
-      <RotateCw :size="13" aria-hidden="true" /> <span>待重启</span>
-    </button>
-    <ToggleSwitch
-      :model-value="active"
-      :disabled="busy || transitioning"
-      :label="name + '运行开关'"
-      @update:model-value="active ? emit('stop') : emit('start')"
-    />
-  </article>
+        <ChevronRight class="row-chevron" :size="16" aria-hidden="true" />
+        <span class="connection-name">
+          <span class="row-name-line">
+            <strong :class="{ ellipsis: !expanded }">{{ name }}</strong>
+            <span class="protocol" title="传输协议"
+              ><span class="sr-only">传输协议：</span
+              >{{ connTypeLabel(profile.connType) }}</span
+            >
+          </span>
+          <span class="row-meta">
+            <span
+              class="dot"
+              :class="connectionTone(runtime.state)"
+              aria-hidden="true"
+            />
+            <span>{{ stateLabel(runtime.state) }}</span>
+            <span
+              class="row-server"
+              :class="{ ellipsis: !expanded }"
+              :title="profile.server"
+              ><span class="sr-only">服务器：</span>{{ profile.server }}</span
+            >
+          </span>
+        </span>
+        <span
+          v-if="!expanded && runtime.state === 'error' && runtime.lastError"
+          class="row-failure ellipsis"
+          :title="runtime.lastError"
+          >{{
+            /timeout|deadline/i.test(runtime.lastError)
+              ? "连接超时"
+              : runtime.lastError
+          }}</span
+        >
+        <span
+          v-else-if="!expanded && runtime.startedAt && active"
+          class="uptime"
+          >{{ formatDuration(runtime.startedAt, now) }}</span
+        >
+      </button>
+      <button
+        v-if="active && runtime.pendingRestart"
+        class="btn btn-ghost btn-sm mini-btn is-restart"
+        :aria-label="'重启' + name + '以应用配置'"
+        title="配置已变更，重启以应用新配置"
+        type="button"
+        :disabled="busy || transitioning"
+        @click="emit('restart')"
+      >
+        <RotateCw :size="13" aria-hidden="true" /> <span>待重启</span>
+      </button>
+      <ToggleSwitch
+        :model-value="active"
+        :disabled="busy || transitioning"
+        :label="name + '运行开关'"
+        @update:model-value="active ? emit('stop') : emit('start')"
+      />
+    </div>
+    <div :id="detailId" :hidden="!expanded" class="connection-detail-slot">
+      <slot v-if="expanded" />
+    </div>
+  </li>
 </template>
 
 <style scoped>
+.connection-item {
+  --connection-gutter: 18px;
+  --connection-gap: 12px;
+  min-width: 0;
+  border-bottom: 1px solid var(--border-soft);
+}
 .connection-row {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 76px;
-  padding-right: 18px;
-  border-bottom: 1px solid var(--border-soft);
+  padding-right: var(--connection-gutter);
   background: var(--surface);
 }
 .connection-row:hover {
   background: var(--surface-hover);
 }
 .connection-row:focus-within .row-chevron,
-.connection-select:hover .row-chevron {
+.connection-trigger:hover .row-chevron {
   color: var(--text);
 }
-.connection-row.is-selected {
+.connection-row.is-expanded {
   background: var(--selected-bg);
 }
-.connection-row.is-selected .row-meta,
-.connection-row.is-selected .protocol {
+.is-expanded .row-meta,
+.is-expanded .protocol {
   color: var(--selected-muted);
 }
-.connection-select {
+.is-expanded .row-name-line strong,
+.is-expanded .row-server {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.is-expanded .row-meta {
+  align-items: baseline;
+}
+.is-expanded .row-meta .dot {
+  align-self: flex-start;
+  margin-top: 5px;
+}
+.is-expanded .row-chevron {
+  transform: rotate(90deg);
+}
+.connection-trigger {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 75px;
+  gap: var(--connection-gap);
+  min-height: 76px;
   min-width: 0;
   flex: 1;
-  padding: 10px 0 10px 18px;
+  padding: 10px 0 10px var(--connection-gutter);
   border: 0;
   background: none;
   text-align: left;
+  scroll-margin-top: 12px;
 }
-.connection-select:focus-visible {
+.connection-trigger:focus-visible {
   outline-offset: -3px;
 }
-.row-icon {
-  flex: none;
-  color: var(--text-3);
+.connection-detail-slot {
+  padding: 14px var(--connection-gutter) 18px
+    calc(var(--connection-gutter) + 16px + var(--connection-gap));
 }
 .connection-name {
   display: flex;
@@ -166,6 +200,9 @@ const name = computed(() => props.profile.name || "未命名连接");
 .row-name-line strong {
   font-size: 14.5px;
   font-weight: 620;
+}
+.row-name-line {
+  align-items: baseline;
 }
 .protocol,
 .row-meta,
@@ -186,7 +223,8 @@ const name = computed(() => props.profile.name || "未命名连接");
   width: 7px;
   height: 7px;
 }
-.row-meta .ellipsis {
+.row-server {
+  min-width: 0;
   border-left: 1px solid var(--border);
   padding-left: 8px;
   line-height: 1.15;
@@ -203,25 +241,41 @@ const name = computed(() => props.profile.name || "未命名连接");
   font-size: 12px;
   color: var(--text-3);
 }
-@media (max-width: 1180px) {
+@media (prefers-reduced-motion: no-preference) {
+  .row-chevron {
+    transition: transform var(--speed) var(--ease);
+  }
+}
+@media (max-width: 900px) {
   .uptime,
   .row-failure {
     display: none;
   }
 }
 @media (max-width: 480px) {
+  .connection-item {
+    --connection-gutter: 12px;
+    --connection-gap: 8px;
+  }
   .connection-row {
     min-height: 68px;
-    padding-right: 12px;
     gap: 6px;
   }
-  .connection-select {
-    padding-left: 12px;
-    min-height: 67px;
-    gap: 8px;
+  .connection-trigger {
+    min-height: 68px;
   }
-  .row-icon {
-    display: none;
+  .connection-detail-slot {
+    padding-left: var(--connection-gutter);
+  }
+  .is-expanded .row-meta {
+    flex-wrap: wrap;
+    row-gap: 3px;
+  }
+  .is-expanded .row-server {
+    flex-basis: 100%;
+    line-height: 1.5;
+    border: 0;
+    padding-left: 0;
   }
   .is-restart span {
     display: none;

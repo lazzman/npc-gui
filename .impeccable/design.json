@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-30T14:12:35Z",
+  "generatedAt": "2026-12-31T01:37:09Z",
   "title": "Design System: NPC GUI",
   "extensions": {
     "colorMeta": {
@@ -685,9 +685,9 @@
         "displayName": "Page Title",
         "purpose": "Top-level titles on standard pages."
       },
-      "inspector-title": {
-        "displayName": "Inspector Title",
-        "purpose": "Selected connection and first-use titles."
+      "first-use-title": {
+        "displayName": "First-use Title",
+        "purpose": "First-use title on an empty dashboard."
       },
       "connection-name": {
         "displayName": "Connection Name",
@@ -707,7 +707,7 @@
       },
       "mini-log": {
         "displayName": "Recent Log",
-        "purpose": "Timestamp and wrapped message in the inspector."
+        "purpose": "Timestamp, level, and wrapped message in inline connection details."
       }
     },
     "shadows": [
@@ -790,12 +790,8 @@
         "value": "920px"
       },
       {
-        "name": "dashboard-stack",
-        "value": "959px"
-      },
-      {
-        "name": "hide-inline-row-details",
-        "value": "1180px"
+        "name": "connection-details-stack",
+        "value": "900px"
       }
     ]
   },
@@ -865,12 +861,12 @@
       "css": ".ds-states{display:flex;gap:10px}.ds-switch{box-sizing:border-box;display:inline-flex;align-items:center;flex:none;width:36px;height:22px;padding:2px;border:1px solid var(--switch-off,#82828f);border-radius:11px;background:var(--switch-off,#82828f);cursor:pointer;transition:background var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1)),border-color var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1))}.ds-thumb{display:block;width:16px;height:16px;border-radius:50%;background:var(--surface,#ffffff);transition:transform var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1)),background var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1))}.ds-switch[aria-checked=\"true\"]{border-color:var(--ink,#212127);background:var(--ink,#212127)}.ds-switch[aria-checked=\"true\"] .ds-thumb{transform:translateX(14px);background:var(--ink-on,#ffffff)}.ds-switch:enabled:hover,.ds-switch:enabled:active{border-color:var(--accent,#414250)}.ds-switch:focus-visible{outline:2px solid var(--accent,#414250);outline-offset:2px}.ds-switch:disabled{cursor:not-allowed;opacity:.55}@media(prefers-reduced-motion:reduce){.ds-switch,.ds-thumb{transition:none}}"
     },
     {
-      "name": "Selected Connection",
+      "name": "Expanded Connection",
       "kind": "card",
-      "refersTo": "connection-row-selected",
-      "description": "Select a connection independently of starting or stopping its process.",
-      "html": "<article class=\"ds-row\"><button class=\"ds-select\" type=\"button\" aria-pressed=\"true\"><svg aria-hidden=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 3v4m4-4v4M3 7h8v2a4 4 0 0 1-8 0zM7 13v3a5 5 0 0 0 10 0v-5m-4 0h8V9a4 4 0 0 0-8 0zM15 11v3m4-3v3\"/></svg><span class=\"ds-copy\"><span><strong>公司跳板</strong> TLS</span><span class=\"ds-state\"><span class=\"ds-dot\" aria-hidden=\"true\"></span>在线 <span>nps.example.com</span></span></span><svg aria-hidden=\"true\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9 6 6 6-6 6\"/></svg></button><button class=\"ds-switch\" type=\"button\" role=\"switch\" aria-checked=\"true\" aria-label=\"公司跳板运行开关\"><span class=\"ds-thumb\"></span></button></article>",
-      "css": ".ds-row{box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:76px;padding-right:18px;border-bottom:1px solid var(--border-soft,#ececf0);background:var(--selected-bg,#ebebf0)}.ds-select{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:75px;padding:10px 0 10px 18px;background:none;border:0;cursor:pointer;color:var(--text-3,#64646f);text-align:left;font:400 12px/1.5 var(--font-sans,-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", sans-serif)}.ds-select:hover,.ds-select:active{background:var(--selected-bg,#ebebf0)}.ds-select:focus-visible{outline:2px solid var(--accent,#414250);outline-offset:-3px}.ds-copy{flex:1;display:grid;gap:3px;min-width:0}.ds-copy strong{font-size:14.5px;font-weight:620;color:var(--text,#1d1d23)}.ds-state{display:flex;align-items:center;gap:8px;white-space:nowrap;min-width:0}.ds-state span:last-child{overflow:hidden;text-overflow:ellipsis}.ds-dot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:var(--ok,#18724a)}.ds-switch{box-sizing:border-box;display:inline-flex;align-items:center;flex:none;width:36px;height:22px;padding:2px;border:1px solid var(--switch-off,#82828f);border-radius:11px;background:var(--switch-off,#82828f);cursor:pointer;transition:background var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1)),border-color var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1))}.ds-thumb{display:block;width:16px;height:16px;border-radius:50%;background:var(--surface,#ffffff);transition:transform var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1)),background var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1))}.ds-switch[aria-checked=\"true\"]{border-color:var(--ink,#212127);background:var(--ink,#212127)}.ds-switch[aria-checked=\"true\"] .ds-thumb{transform:translateX(14px);background:var(--ink-on,#ffffff)}.ds-switch:enabled:hover,.ds-switch:enabled:active{border-color:var(--accent,#414250)}.ds-switch:focus-visible{outline:2px solid var(--accent,#414250);outline-offset:2px}.ds-switch:disabled{cursor:not-allowed;opacity:.55}@media(prefers-reduced-motion:reduce){.ds-switch,.ds-thumb{transition:none}}"
+      "refersTo": "connection-row-expanded",
+      "description": "Expand connection details independently of starting or stopping the process.",
+      "html": "<article class=\"ds-row\"><button class=\"ds-select\" type=\"button\" aria-expanded=\"true\"><svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m6 9 6 6 6-6\"/></svg><span class=\"ds-copy\"><span><strong>公司跳板</strong> TLS</span><span class=\"ds-state\"><span class=\"ds-dot\" aria-hidden=\"true\"></span>在线 <span>nps.example.com</span></span></span></button><button class=\"ds-switch\" type=\"button\" role=\"switch\" aria-checked=\"true\" aria-label=\"公司跳板运行开关\"><span class=\"ds-thumb\"></span></button></article>",
+      "css": ".ds-row{box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:76px;padding-right:18px;border-bottom:1px solid var(--border-soft,#ececf0);background:var(--selected-bg,#ebebf0)}.ds-select{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:76px;padding:10px 0 10px 18px;background:none;border:0;cursor:pointer;color:var(--text-3,#64646f);text-align:left;font:400 12px/1.5 var(--font-sans,-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", sans-serif)}.ds-select:hover,.ds-select:active{background:var(--selected-bg,#ebebf0)}.ds-select:focus-visible{outline:2px solid var(--accent,#414250);outline-offset:-3px}.ds-copy{flex:1;display:grid;gap:3px;min-width:0}.ds-copy strong{font-size:14.5px;font-weight:620;color:var(--text,#1d1d23)}.ds-state{display:flex;align-items:center;gap:8px;min-width:0}.ds-state span:last-child{overflow-wrap:anywhere}.ds-dot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:var(--ok,#18724a)}.ds-switch{box-sizing:border-box;display:inline-flex;align-items:center;flex:none;width:36px;height:22px;padding:2px;border:1px solid var(--switch-off,#82828f);border-radius:11px;background:var(--switch-off,#82828f);cursor:pointer;transition:background var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1)),border-color var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1))}.ds-thumb{display:block;width:16px;height:16px;border-radius:50%;background:var(--surface,#ffffff);transition:transform var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1)),background var(--speed,160ms) var(--ease,cubic-bezier(0.16, 1, 0.3, 1))}.ds-switch[aria-checked=\"true\"]{border-color:var(--ink,#212127);background:var(--ink,#212127)}.ds-switch[aria-checked=\"true\"] .ds-thumb{transform:translateX(14px);background:var(--ink-on,#ffffff)}.ds-switch:enabled:hover,.ds-switch:enabled:active{border-color:var(--accent,#414250)}.ds-switch:focus-visible{outline:2px solid var(--accent,#414250);outline-offset:2px}.ds-switch:disabled{cursor:not-allowed;opacity:.55}@media(prefers-reduced-motion:reduce){.ds-switch,.ds-thumb{transition:none}}"
     },
     {
       "name": "Tray Connection",
@@ -883,9 +879,9 @@
   ],
   "narrative": {
     "northStar": "The Graphite Connection Desk",
-    "overview": "“清单和详情” keeps the connection list and live details in view together. Use the left rail to navigate and filter; use the list to select or control a connection; use the inspector to see why it is in that state. The interface uses Simplified Chinese and preserves the NPC mark.\n\nCool grays, thin rules, and modest corners make NPC GUI feel like a desktop utility. The independent tray window uses the same row vocabulary without reproducing the full workspace.",
+    "overview": "“清单和详情” keeps connection details in the list. Use the left rail to navigate and filter, the row to inspect a connection, and its switch to control the process. The interface uses Simplified Chinese and preserves the NPC mark.\n\nCool grays, thin rules, and modest corners make NPC GUI feel like a desktop utility. The independent tray window uses the same row vocabulary without reproducing the full workspace.",
     "keyCharacteristics": [
-      "A left rail, one ruled connection list, and a continuous inspector at desktop widths.",
+      "A left rail and one ruled connection list with inline details, never a separate right pane.",
       "Neutral selection and process controls; labeled dots and notices carry operational color.",
       "Native sans for commands and labels, tabular numerals for counts, and monospace for logs and code.",
       "An independent tray window with the same connection vocabulary and tighter row spacing."
@@ -916,6 +912,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "8f440b09866f97e5b074169775573ff3790e4aa2ca4d1e75cd4b0753b6139fe7"
+    "digest": "769cdb7ee0165e9e211ed658c7281f1ceaf6660ded018b1f92561557d1b1f6f4"
   }
 }
