@@ -1,29 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="lm-bg" x1="48" y1="16" x2="464" y2="496" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#d44018"/>
-      <stop offset="0.52" stop-color="#b83211"/>
-      <stop offset="1" stop-color="#96250a"/>
-    </linearGradient>
-    <clipPath id="lm-sq">
-      <rect x="16" y="16" width="480" height="480" rx="108"/>
+    <clipPath id="logo-clip">
+      <rect x="18" y="18" width="476" height="476" rx="108"/>
     </clipPath>
   </defs>
 
-  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#lm-bg)"/>
-  <g clip-path="url(#lm-sq)">
-    <rect x="16" y="424" width="480" height="72" fill="#171614"/>
-    <rect x="16" y="414" width="480" height="10" fill="#f0b132"/>
-    <rect x="18" y="18" width="476" height="476" rx="106" fill="none" stroke="#fdfaf4" stroke-opacity="0.16" stroke-width="4"/>
+  <rect x="18" y="18" width="476" height="476" rx="108" fill="#212127"/>
+
+  <g clip-path="url(#logo-clip)">
+    <rect x="46" y="46" width="420" height="420" rx="89" fill="#414250"/>
+    <rect x="54" y="54" width="404" height="404" rx="82" fill="#212127"/>
+
+    <path d="M 159 122 L 353 343" stroke="#77798a" stroke-width="37" stroke-linecap="butt"/>
+
+    <rect x="125" y="100" width="66" height="268" rx="16" fill="#d5d6e4"/>
+    <rect x="321" y="100" width="66" height="268" rx="16" fill="#f3f3f5"/>
+
+    <circle cx="256" cy="233" r="69" fill="#414250"/>
+    <circle cx="256" cy="233" r="46" fill="#212127" stroke="#d5d6e4" stroke-width="12"/>
+    <circle cx="256" cy="233" r="13" fill="#f3f3f5"/>
   </g>
-  <rect x="18" y="18" width="476" height="476" rx="106" fill="none" stroke="#171614" stroke-opacity="0.24" stroke-width="4"/>
 
-  <path d="M 162 122 L 350 322" stroke="#171614" stroke-width="36" stroke-linecap="butt"/>
-  <rect x="114" y="96" width="64" height="252" rx="12" fill="#fdfaf4"/>
-  <rect x="334" y="96" width="64" height="252" rx="12" fill="#fdfaf4"/>
-
-  <circle cx="256" cy="222" r="58" fill="#b83211"/>
-  <circle cx="256" cy="222" r="48" fill="#171614"/>
-  <circle cx="256" cy="222" r="33" fill="#171614" stroke="#f0b132" stroke-width="13"/>
-  <circle cx="256" cy="222" r="12" fill="#fdfaf4"/>
+  <rect x="19" y="19" width="474" height="474" rx="107" fill="none" stroke="#8d8fa0" stroke-opacity="0.58" stroke-width="2"/>
 </svg>

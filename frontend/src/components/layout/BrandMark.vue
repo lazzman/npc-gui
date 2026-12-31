@@ -10,77 +10,51 @@ withDefaults(
 <template>
   <span class="brand-mark" :style="{ width: size + 'px', height: size + 'px' }">
     <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient
-          id="bm-vermilion"
-          x1="11"
-          y1="11"
-          x2="11"
-          y2="37"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0" stop-color="#ea532a" />
-          <stop offset="0.5" stop-color="#d23f19" />
-          <stop offset="1" stop-color="#b83211" />
-        </linearGradient>
-        <linearGradient
-          id="bm-chalk"
-          x1="34"
-          y1="11"
-          x2="34"
-          y2="37"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0" stop-color="#ffffff" />
-          <stop offset="1" stop-color="#ebe4d7" />
-        </linearGradient>
-      </defs>
-
-      <rect x="1.5" y="1.5" width="45" height="45" rx="8" fill="#171614" />
+      <rect x="1.5" y="1.5" width="45" height="45" rx="8" fill="#212127" />
       <rect
         x="1.5"
         y="1.5"
         width="45"
         height="45"
         rx="8"
-        stroke="rgb(253 250 244 / 24%)"
+        stroke="rgb(141 143 160 / 58%)"
         stroke-width="1.5"
       />
 
       <path
-        d="M15.2 14.4 32.8 33.6"
-        stroke="#f0b132"
-        stroke-width="3.2"
+        d="M15.1 13.5 32.9 34"
+        stroke="#77798a"
+        stroke-width="3.5"
         stroke-linecap="butt"
       />
 
       <rect
-        x="10.5"
-        y="11"
+        x="11"
+        y="9.5"
         width="6"
-        height="26"
+        height="26.5"
         rx="1.4"
-        fill="url(#bm-vermilion)"
+        fill="#d5d6e4"
       />
       <rect
-        x="31.5"
-        y="11"
+        x="31"
+        y="9.5"
         width="6"
-        height="26"
+        height="26.5"
         rx="1.4"
-        fill="url(#bm-chalk)"
+        fill="#f3f3f5"
       />
 
-      <circle cx="24" cy="24" r="5.6" fill="#171614" />
+      <circle cx="24" cy="22.5" r="6.8" fill="#414250" />
       <circle
         cx="24"
-        cy="24"
-        r="4.1"
-        fill="#171614"
-        stroke="#f0b132"
+        cy="22.5"
+        r="4.5"
+        fill="#212127"
+        stroke="#d5d6e4"
         stroke-width="1.5"
       />
-      <circle cx="24" cy="24" r="1.45" fill="#fdfaf4" />
+      <circle cx="24" cy="22.5" r="1.4" fill="#f3f3f5" />
     </svg>
   </span>
 </template>
