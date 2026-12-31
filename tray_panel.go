@@ -208,6 +208,7 @@ type TrayPanel struct {
 }
 
 func runTrayPanel() error {
+	prepareTrayPanelApp()
 	decoder := json.NewDecoder(os.Stdin)
 	var count int
 	if err := decoder.Decode(&count); err != nil {

@@ -20,6 +20,32 @@ static void npcActivateApp(void) {
 #pragma clang diagnostic pop
 }
 
+static BOOL npcTrayPanelProcess = NO;
+static BOOL (*npcOriginalSetActivationPolicy)(id, SEL, NSApplicationActivationPolicy) = NULL;
+
+static BOOL npcSetActivationPolicy(id self, SEL selector, NSApplicationActivationPolicy policy) {
+	if (npcTrayPanelProcess && policy == NSApplicationActivationPolicyRegular) {
+		policy = NSApplicationActivationPolicyAccessory;
+	}
+	return npcOriginalSetActivationPolicy(self, selector, policy);
+}
+
+static void npcPrepareTrayPanel(void) {
+	@autoreleasepool {
+		npcTrayPanelProcess = YES;
+		SEL selector = @selector(setActivationPolicy:);
+		Method method = class_getInstanceMethod([NSApplication class], selector);
+		if (method != NULL && npcOriginalSetActivationPolicy == NULL) {
+			npcOriginalSetActivationPolicy = (BOOL (*)(id, SEL, NSApplicationActivationPolicy))method_getImplementation(method);
+			method_setImplementation(method, (IMP)npcSetActivationPolicy);
+		}
+		NSApplication *application = [NSApplication sharedApplication];
+		if (npcOriginalSetActivationPolicy != NULL) {
+			npcOriginalSetActivationPolicy(application, selector, NSApplicationActivationPolicyAccessory);
+		}
+	}
+}
+
 static void npcPlacePanel(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		NSPoint pointer = [NSEvent mouseLocation];
@@ -206,6 +232,10 @@ func npcOnAppTerminate() {
 
 func positionPanel(_ context.Context, _, _ int) {
 	C.npcPlacePanel()
+}
+
+func prepareTrayPanelApp() {
+	C.npcPrepareTrayPanel()
 }
 
 func setDockVisible(visible bool) {

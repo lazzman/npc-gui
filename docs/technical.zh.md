@@ -133,8 +133,8 @@ online/reconnecting -> stopping -> stopped
 ## 系统集成
 
 - 托盘使用 fyne.io/systray。macOS 和 Linux 使用 RunWithExternalLoop，macOS 在主线程创建 NSStatusItem；Windows 在单独锁定的系统线程上创建图标并运行消息循环。
-- 激活托盘图标会打开独立的 Wails 无边框窗口。只显示菜单的桌面环境也可从原生菜单进入“连接面板”。主程序用 `--tray-panel` 参数启动同一可执行文件，通过进程管道交换状态快照与操作。面板不初始化档案存储或进程管理器，只接收档案 ID、显示名、主机提示、协议、状态和运行标志，不接收保存的连接密钥。按 Esc 会先取消全部停止的确认或关闭错误提示；没有待处理的提示时，按 Esc 或失去焦点只关闭面板。由桌面环境控制窗口位置时，面板可能不在托盘旁显示。
-- 在 macOS 上，窗口关闭收起到托盘或启用托盘并以 --hidden 启动时，应用会将 NSApp 切换为 NSApplicationActivationPolicyAccessory 以隐藏 Dock 图标；通过托盘、macOS 重新打开事件或二次启动唤回主窗口时，会切回 NSApplicationActivationPolicyRegular 恢复 Dock 图标。显式退出应用（如 Dock 右键退出）会拦截 `applicationShouldTerminate:`，直接停止全部连接并退出，不会被关闭收起到托盘逻辑拦截。
+- 单击托盘图标会在双击识别间隔后打开独立的 Wails 无边框面板；间隔内恰好点击两次会显示主窗口，快速点击三次及以上则按一次单击处理。只显示菜单的桌面环境也可从原生菜单进入“连接面板”。主程序用 `--tray-panel` 参数启动同一可执行文件，通过进程管道交换状态快照与操作。面板不初始化档案存储或进程管理器，只接收档案 ID、显示名、主机提示、协议、状态和运行标志，不接收保存的连接密钥。按 Esc 会先取消全部停止的确认或关闭错误提示；没有待处理的提示时，按 Esc 或失去焦点只关闭面板。由桌面环境控制窗口位置时，面板可能不在托盘旁显示。
+- 在 macOS 上，托盘面板进程从启动时起保持 NSApplicationActivationPolicyAccessory，避免 Dock 图标短暂闪现。主窗口关闭收起到托盘或启用托盘并以 --hidden 启动时，主 NSApp 也会切换为 Accessory；通过托盘、macOS 重新打开事件或二次启动唤回主窗口时，会切回 NSApplicationActivationPolicyRegular 恢复 Dock 图标。显式退出应用（如 Dock 右键退出）会拦截 `applicationShouldTerminate:`，直接停止全部连接并退出，不会被关闭收起到托盘逻辑拦截。
 - 托盘菜单读取在线数、运行数、档案数、各档案运行状态和开机自启状态，提供显示窗口、全部启动、全部停止、按档案单行勾选启停（8 个及以内平铺在一级菜单，超过 8 个自动收进子菜单）、开机自启切换和退出入口；状态变化时原地刷新，档案列表变更时重建菜单。
 - 开机自启按平台注册：macOS 使用 LaunchAgent，Windows 使用 HKCU Run，Linux 使用 autostart desktop entry。
 - 自启命令包含 --hidden，应用以隐藏窗口启动并由托盘接管。

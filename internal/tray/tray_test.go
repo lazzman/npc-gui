@@ -8,6 +8,129 @@ import (
 	"time"
 )
 
+func TestClickHandlerDispatchesSingleClickAfterDelay(t *testing.T) {
+	called := make(chan string, 2)
+	handler := newClickHandler(func() { called <- "single" }, func() { called <- "double" }, 20*time.Millisecond)
+	defer handler.Stop()
+
+	handler.Click()
+	select {
+	case got := <-called:
+		if got != "single" {
+			t.Fatalf("expected single-click callback, got %q", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("expected single-click callback after the click interval")
+	}
+}
+
+func TestClickHandlerDispatchesDoubleClickWithoutSingleClick(t *testing.T) {
+	called := make(chan string, 2)
+	handler := newClickHandler(func() { called <- "single" }, func() { called <- "double" }, 50*time.Millisecond)
+	defer handler.Stop()
+
+	handler.Click()
+	handler.Click()
+	select {
+	case got := <-called:
+		if got != "double" {
+			t.Fatalf("expected double-click callback, got %q", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("expected double-click callback")
+	}
+	select {
+	case got := <-called:
+		t.Fatalf("expected no single-click callback for a double click, got %q", got)
+	case <-time.After(75 * time.Millisecond):
+	}
+}
+
+func TestClickHandlerClicksJustBeforeDeadlineAreDouble(t *testing.T) {
+	called := make(chan string, 2)
+	delay := 40 * time.Millisecond
+	handler := newClickHandler(func() { called <- "single" }, func() { called <- "double" }, delay)
+	defer handler.Stop()
+
+	started := time.Now()
+	handler.clickAt(started)
+	handler.clickAt(started.Add(delay - time.Nanosecond))
+	select {
+	case got := <-called:
+		if got != "double" {
+			t.Fatalf("expected double-click callback just before the deadline, got %q", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("expected double-click callback just before the deadline")
+	}
+}
+
+func TestClickHandlerClicksAtOrAfterDeadlineAreSeparate(t *testing.T) {
+	for _, offset := range []time.Duration{0, time.Nanosecond} {
+		t.Run(offset.String(), func(t *testing.T) {
+			called := make(chan string, 2)
+			delay := 40 * time.Millisecond
+			handler := newClickHandler(func() { called <- "single" }, func() { called <- "double" }, delay)
+			defer handler.Stop()
+
+			started := time.Now()
+			handler.clickAt(started)
+			handler.clickAt(started.Add(delay + offset))
+			select {
+			case got := <-called:
+				if got != "single" {
+					t.Fatalf("expected the first click to finish as single, got %q", got)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("expected the first single-click callback at the deadline")
+			}
+			select {
+			case got := <-called:
+				t.Fatalf("expected no double-click callback across the deadline, got %q", got)
+			default:
+			}
+		})
+	}
+}
+
+func TestClickHandlerRapidTripleClickFallsBackToSingle(t *testing.T) {
+	called := make(chan string, 2)
+	delay := 40 * time.Millisecond
+	handler := newClickHandler(func() { called <- "single" }, func() { called <- "double" }, delay)
+	defer handler.Stop()
+
+	started := time.Now()
+	handler.clickAt(started)
+	handler.clickAt(started.Add(10 * time.Millisecond))
+	handler.clickAt(started.Add(20 * time.Millisecond))
+	select {
+	case got := <-called:
+		if got != "single" {
+			t.Fatalf("expected a rapid triple click to resolve as a single action, got %q", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("expected rapid triple click to resolve as a single action")
+	}
+	select {
+	case got := <-called:
+		t.Fatalf("expected exactly one action for a rapid triple click, got %q", got)
+	case <-time.After(75 * time.Millisecond):
+	}
+}
+
+func TestClickHandlerStopCancelsPendingSingleClick(t *testing.T) {
+	called := make(chan struct{}, 1)
+	handler := newClickHandler(func() { called <- struct{}{} }, nil, 20*time.Millisecond)
+	handler.Click()
+	handler.Stop()
+
+	select {
+	case <-called:
+		t.Fatal("expected Stop to cancel the pending single-click callback")
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
 type fakeMenuItem struct {
 	mu       sync.Mutex
 	title    string
@@ -180,15 +303,15 @@ func (b *fakeBackend) findByTitle(title string) *fakeMenuItem {
 }
 
 type fakeController struct {
-	mu            sync.Mutex
-	snapshot      Snapshot
-	toggledCh     chan string
-	autostartCh   chan struct{}
-	onToggle      func(id string) error
-	onAutostart   func() error
-	startAllCnt   int
-	stopAllCnt    int
-	showCnt       int
+	mu          sync.Mutex
+	snapshot    Snapshot
+	toggledCh   chan string
+	autostartCh chan struct{}
+	onToggle    func(id string) error
+	onAutostart func() error
+	startAllCnt int
+	stopAllCnt  int
+	showCnt     int
 }
 
 func newFakeController(s Snapshot) *fakeController {
@@ -254,7 +377,7 @@ func (c *fakeController) TrayToggleAutostart() error {
 	c.autostartCh <- struct{}{}
 	return err
 }
-func (c *fakeController) TrayQuit()                  {}
+func (c *fakeController) TrayQuit() {}
 
 func makeProfiles(n int) []ProfileItem {
 	out := make([]ProfileItem, 0, n)

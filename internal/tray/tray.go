@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"fyne.io/systray"
 )
@@ -19,6 +20,7 @@ const InlineProfileLimit = 8
 const (
 	maxProfileNameRunes = 28
 	maxHostHintRunes    = 24
+	doubleClickInterval = 500 * time.Millisecond
 )
 
 //go:embed assets/trayTemplate.png
@@ -176,6 +178,7 @@ type Tray struct {
 	ctrl      Controller
 	openPanel func()
 	backend   menuBackend
+	clicks    *clickHandler
 
 	mu           sync.Mutex
 	ready        bool
@@ -214,7 +217,8 @@ func newWithBackend(ctrl Controller, backend menuBackend) *Tray {
 // Start attaches the icon to the current Cocoa/Windows event loop.
 func (t *Tray) Start(openPanel func()) {
 	t.openPanel = openPanel
-	systray.SetOnTapped(openPanel)
+	t.clicks = newClickHandler(openPanel, t.ctrl.ShowWindow, doubleClickInterval)
+	systray.SetOnTapped(t.clicks.Click)
 	startTray(t.onReady, func() {})
 }
 
@@ -224,7 +228,97 @@ func (t *Tray) Stop() {
 	t.ready = false
 	t.stopWatchersLocked()
 	t.mu.Unlock()
+	if t.clicks != nil {
+		t.clicks.Stop()
+	}
 	stopTrayIcon()
+}
+
+type clickHandler struct {
+	mu         sync.Mutex
+	timer      *time.Timer
+	generation uint64
+	clickCount int
+	deadline   time.Time
+	single     func()
+	double     func()
+	delay      time.Duration
+}
+
+func newClickHandler(single, double func(), delay time.Duration) *clickHandler {
+	return &clickHandler{single: single, double: double, delay: delay}
+}
+
+func (h *clickHandler) Click() {
+	h.clickAt(time.Now())
+}
+
+func (h *clickHandler) clickAt(now time.Time) {
+	h.mu.Lock()
+	if h.timer == nil {
+		h.startLocked(now)
+		h.mu.Unlock()
+		return
+	}
+	if now.Before(h.deadline) {
+		h.clickCount++
+		h.mu.Unlock()
+		return
+	}
+	callback := h.callbackLocked()
+	h.cancelPendingLocked()
+	h.startLocked(now)
+	h.mu.Unlock()
+	if callback != nil {
+		callback()
+	}
+}
+
+func (h *clickHandler) startLocked(now time.Time) {
+	h.generation++
+	generation := h.generation
+	h.clickCount = 1
+	h.deadline = now.Add(h.delay)
+	h.timer = time.AfterFunc(h.delay, func() {
+		h.finish(generation)
+	})
+}
+
+func (h *clickHandler) finish(generation uint64) {
+	h.mu.Lock()
+	if h.generation != generation || h.timer == nil {
+		h.mu.Unlock()
+		return
+	}
+	callback := h.callbackLocked()
+	h.cancelPendingLocked()
+	h.mu.Unlock()
+	if callback != nil {
+		callback()
+	}
+}
+
+func (h *clickHandler) callbackLocked() func() {
+	if h.clickCount == 2 {
+		return h.double
+	}
+	return h.single
+}
+
+func (h *clickHandler) cancelPendingLocked() {
+	if h.timer != nil {
+		h.timer.Stop()
+		h.timer = nil
+	}
+	h.generation++
+	h.clickCount = 0
+	h.deadline = time.Time{}
+}
+
+func (h *clickHandler) Stop() {
+	h.mu.Lock()
+	h.cancelPendingLocked()
+	h.mu.Unlock()
 }
 
 func (t *Tray) onReady() {
