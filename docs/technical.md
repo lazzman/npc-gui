@@ -26,7 +26,7 @@ npc comes from [djylb/nps](https://github.com/djylb/nps). The application uses n
 | The [common] section has one server_addr | One profile maps to one server |
 | Command-line mode accepts comma-separated servers but puts vkey in argv | Imports split servers into profiles; startup uses configuration files |
 | StartFromFile calls os.Exit(1) on configuration errors, and logging/state are globals | The application validates before start and isolates npc in a subprocess |
-| npc logs through zerolog ConsoleWriter | The application captures stdout and uses -log=stdout and -log_color=false |
+| npc supports console log output | The application captures stdout using `-log=stdout` |
 | The C SDK covers only basic connection, state, and log snapshots | The project does not embed the SDK |
 | Upstream go.mod requires Go 1.27; the project uses Go 1.25.x | The GUI does not import nps modules and builds independently |
 | Upstream assets use the os_arch_client.tar.gz pattern | The application maps assets per platform and verifies the GitHub asset digest |
@@ -82,7 +82,7 @@ online/reconnecting -> stopping -> stopped
 ~~~
 
 - running means the process is alive but has not produced a successful bridge log; this covers P2P and secret modes.
-- online is triggered by Successful connection with server.
+- The logfmt field `event=connected` or the legacy message `Successful connection with server` triggers `online`.
 - reconnecting is triggered by The connection server failed, Failed to connect, Reconnecting..., and Client closed.
 - Configuration and authentication errors are recognized from loading error, missing [common], web_user may have been occupied, and similar logs.
 - When a process exits without a user stop, the application keeps its exit code and error summary.

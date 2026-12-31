@@ -58,6 +58,40 @@ func TestStateMachineTransitions(t *testing.T) {
 	}
 }
 
+func TestStateMachineLogfmtConnectedEvent(test *testing.T) {
+	for _, scenario := range []struct {
+		name      string
+		line      string
+		wantState string
+	}{
+		{
+			name:      "npc 0.35.8",
+			line:      `time=2026-12-31T01:07:19.936Z level=INFO event=connected module=client server="tls://tunnel.example.test:8024|wss://tunnel.example.test:8024/ws?subprotocol=binary" carrier=tls`,
+			wantState: model.StateOnline,
+		},
+		{"quoted event after quoted value", `level=INFO msg="selected \"TLS\" carrier" event="connected"`, model.StateOnline},
+		{"disconnected event", `level=INFO event=disconnected module=client`, model.StateRunning},
+		{"longer event", `level=INFO event=connected_retry module=client`, model.StateRunning},
+		{"different key", `level=INFO previous_event=connected module=client`, model.StateRunning},
+		{"event inside message", `level=INFO msg="saw event=connected in output"`, model.StateRunning},
+	} {
+		test.Run(scenario.name, func(subtest *testing.T) {
+			sm := NewStateMachine()
+			sm.Start(100, "hash", "0.35.8")
+			entry := ParseLine("p1", scenario.line, "stdout", time.UnixMilli(123))
+			changed, _ := sm.ObserveLine(entry.Level, entry.Text, entry.Time)
+			info := sm.Snapshot(entry.ProfileID)
+			wantOnline := scenario.wantState == model.StateOnline
+			if info.State != scenario.wantState || changed != wantOnline {
+				subtest.Fatalf("state = %q, changed = %v; want state %q, changed = %v", info.State, changed, scenario.wantState, wantOnline)
+			}
+			if wantOnline && info.OnlineSince != entry.Time {
+				subtest.Fatalf("online since = %d, want %d", info.OnlineSince, entry.Time)
+			}
+		})
+	}
+}
+
 func TestStateMachineClassifiesRawTextAndStoresRedactedError(t *testing.T) {
 	sm := NewStateMachine()
 	sm.Start(100, "hash", "0.34.10")

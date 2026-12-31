@@ -26,7 +26,7 @@ npc 来自 [djylb/nps](https://github.com/djylb/nps)，当前使用的版本为 
 | 配置文件 [common] 只有一个 server_addr | 一个档案对应一个服务端 |
 | 命令行模式支持多服务端逗号列表，但会把 vkey 放入 argv | 导入命令时拆分为多个档案，启动时使用配置文件 |
 | 配置解析失败时 StartFromFile 调用 os.Exit(1)，日志器和状态是全局变量 | 应用前置校验，并使用独立子进程隔离 |
-| npc 日志使用 zerolog ConsoleWriter | 应用捕获 stdout，并配合 -log=stdout 和 -log_color=false 解析 |
+| npc 支持输出控制台日志 | 应用通过 `-log=stdout` 捕获标准输出 |
 | C SDK 只覆盖基础连接、状态和日志快照 | 项目不采用嵌入 SDK 方案 |
 | 上游 go.mod 要求 Go 1.27，项目使用 Go 1.25.x | GUI 不引入 nps 模块，保持独立构建 |
 | 上游发布资产命名为 os_arch_client.tar.gz | 应用按平台映射资产并校验 GitHub asset digest |
@@ -82,7 +82,7 @@ online/reconnecting -> stopping -> stopped
 ~~~
 
 - running 表示进程存活但尚未出现桥接成功日志，适用于 P2P 和 secret 等模式。
-- online 状态由 Successful connection with server 日志触发。
+- logfmt 日志中的 `event=connected` 字段或旧版日志中的 `Successful connection with server` 消息会触发 `online` 状态。
 - reconnecting 状态由 The connection server failed、Failed to connect、Reconnecting... 和 Client closed 等日志触发。
 - 配置和认证类错误由 loading error、missing [common]、web_user may have been occupied 等日志识别。
 - 进程非用户主动退出时，应用保留退出码和错误摘要。

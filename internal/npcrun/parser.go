@@ -8,7 +8,10 @@ import (
 	"npc-gui/internal/model"
 )
 
-var ansiRE = regexp.MustCompile("\x1b\\[[0-9;]*[a-zA-Z]")
+var (
+	ansiRE            = regexp.MustCompile("\x1b\\[[0-9;]*[a-zA-Z]")
+	logfmtConnectedRE = regexp.MustCompile(`^\s*(?:[^\s="]+=(?:"(?:[^"\\]|\\.)*"|[^\s"]*)\s+)*event=(?:connected|"connected")(?:\s|$)`)
+)
 
 // StripANSI removes ANSI escape sequences from console output.
 func StripANSI(s string) string { return ansiRE.ReplaceAllString(s, "") }
@@ -127,7 +130,7 @@ func (s *StateMachine) ObserveLineRedacted(level, sourceText, storedText string,
 	s.LastLogAt = now
 	lower := strings.ToLower(sourceText)
 	switch {
-	case strings.Contains(lower, "successful connection with server"):
+	case strings.Contains(lower, "successful connection with server") || logfmtConnectedRE.MatchString(sourceText):
 		if s.State != model.StateOnline {
 			if s.State == model.StateReconnecting {
 				s.Reconnects++
